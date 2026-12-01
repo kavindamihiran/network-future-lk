@@ -18,3 +18,4 @@ data/kaggle/
 *.zip
 Assessment_Guidelines.pdf
 data/processed/network_future_lk.csv
+data/processed/ts_*_fits*.parquet

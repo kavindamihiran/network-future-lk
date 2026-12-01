@@ -134,6 +134,19 @@ def to_frame(fits: list[dict], index) -> pd.DataFrame:
     return pd.DataFrame(rows, index=index)
 
 
+def cached_fits(allq: pd.DataFrame, rows: pd.DataFrame, path: Path) -> pd.DataFrame:
+    """Fit (or reload) ARIMA and ETS for the given rows; fits are cached because they take several minutes."""
+    keys = rows[["net_type", "quadkey", "t"]].reset_index(drop=True)
+    if path.exists():
+        c = pd.read_parquet(path)
+        if len(c) == len(keys) and (c[["net_type", "quadkey", "t"]].values == keys.values).all():
+            return c.drop(columns=["net_type", "quadkey", "t"]).set_index(rows.index)
+    print(f"fitting ARIMA and ETS to {len(rows)} areas (download and upload series)...", flush=True)
+    f = to_frame(fit_many(series_until(allq, rows)), rows.index)
+    pd.concat([keys, f.reset_index(drop=True)], axis=1).to_parquet(path, index=False)
+    return f
+
+
 def answers(f: pd.DataFrame, model: str, groups: pd.Series) -> pd.DataFrame:
     """The three answers from a time-series model's forecast distribution (normal on log scale)."""
     m, s = f[f"down_{model}_mean"], f[f"down_{model}_se"].clip(lower=1e-3)
@@ -156,8 +169,7 @@ def evaluate() -> dict:
     tp = pd.read_parquet(ROOT / "report" / "test_predictions.parquet")
     te = te.merge(tp[["net_type", "quadkey", "t"] + [c for c in tp.columns if c.startswith("p_")]],
                   on=["net_type", "quadkey", "t"], how="left")
-    print(f"fitting ARIMA and ETS to {len(te)} test areas (download and upload series)...", flush=True)
-    f = to_frame(fit_many(series_until(allq, te)), te.index)
+    f = cached_fits(allq, te, DATA / "ts_test_fits.parquet")
     ok = f[["down_arima_mean", "up_arima_mean", "down_ets_mean", "up_ets_mean"]].notna().all(axis=1)
     groups = te["net_type"] + te["t"].astype(str)
     res = {"n_areas": int(ok.sum()), "n_test": len(te), "orders": f.loc[ok, "arima_order"].value_counts().to_dict(),
@@ -177,8 +189,8 @@ def evaluate() -> dict:
     for name, src in (("ARIMA (per area)", preds["arima"]), ("ETS (per area)", preds["ets"])):
         q50, q10, q90 = src.loc[ok, "speed_q50"].values, src.loc[ok, "speed_q10"].values, src.loc[ok, "speed_q90"].values
         e = np.abs(q50 - yt) / yt
-        res["speed"][name] = dict(mae_mbps=float(np.mean(np.abs(q50 - yt))), within_25pct=float(np.mean(e <= .25)),
-                                  range_coverage=float(np.mean((yt >= q10) & (yt <= q90))))
+        res["speed"][name] = dict(mae_mbps=float(np.mean(np.abs(q50 - yt))), median_ae_mbps=float(np.median(np.abs(q50 - yt))),
+                                  within_25pct=float(np.mean(e <= .25)), range_coverage=float(np.mean((yt >= q10) & (yt <= q90))))
     # the global LightGBM speed model on the same areas (same training setup as src/train.py)
     from train import Models, quantile_models, load
     df, levels = load()
@@ -187,10 +199,12 @@ def evaluate() -> dict:
     tef["log_tests"] = np.log1p(tef["tests"])
     mid = np.expm1(qm[0.5].predict(Models(levels).lgb_frame(tef)))[ok.values]
     e = np.abs(mid - yt) / yt
-    res["speed"]["Global LightGBM"] = dict(mae_mbps=float(np.mean(np.abs(mid - yt))), within_25pct=float(np.mean(e <= .25)))
+    res["speed"]["Global LightGBM"] = dict(mae_mbps=float(np.mean(np.abs(mid - yt))), median_ae_mbps=float(np.median(np.abs(mid - yt))),
+                                           within_25pct=float(np.mean(e <= .25)))
     nai = te.loc[ok, "down_mbps"].values
     e = np.abs(nai - yt) / yt
-    res["speed"]["Naive (no change)"] = dict(mae_mbps=float(np.mean(np.abs(nai - yt))), within_25pct=float(np.mean(e <= .25)))
+    res["speed"]["Naive (no change)"] = dict(mae_mbps=float(np.mean(np.abs(nai - yt))), median_ae_mbps=float(np.median(np.abs(nai - yt))),
+                                             within_25pct=float(np.mean(e <= .25)))
     return res
 
 
@@ -199,8 +213,7 @@ def forecast_current() -> pd.DataFrame:
     allq = pd.read_parquet(DATA / "areas_all.parquet", columns=["net_type", "quadkey", "t", "tests", "log_down", "log_up"])
     T = int(allq["t"].max())
     now = allq[(allq["t"] == T) & (allq["tests"] >= 20)].reset_index(drop=True)
-    print(f"fitting ARIMA and ETS to {len(now)} current areas...", flush=True)
-    f = to_frame(fit_many(series_until(allq, now)), now.index)
+    f = cached_fits(allq, now, DATA / f"ts_current_fits_t{T}.parquet")
     a = answers(f, "arima", now["net_type"]).add_prefix("arima_")
     out = pd.concat([now[["net_type", "quadkey"]], f[["arima_order"] + [c for c in f if c.startswith("arima_path") or
                                                                          c.startswith("arima_se")]], a,
