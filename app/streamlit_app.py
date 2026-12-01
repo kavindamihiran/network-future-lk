@@ -19,6 +19,7 @@ DATA = Path(__file__).parent / "data"
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from predictor import Predictor, defaults_from_row, features_from_inputs  # noqa: E402  (shared with src/forecast.py)
+from time_series import clean_series, fit_arima  # noqa: E402  (ARIMA per area, shared with src/time_series.py)
 SL_BOUNDS = dict(west=77.5, east=84.0, south=4.5, north=11.0)
 SL_CENTER, SL_ZOOM = dict(lat=7.85, lon=80.7), 6.35
 GOOD, MID, BAD, GREY = "#15803d", "#d97706", "#b91c1c", "#94a3b8"
@@ -77,10 +78,26 @@ def load():
     nat = pd.read_parquet(DATA / "national.parquet")
     meta = json.load(open(DATA / "meta.json"))
     ins = json.load(open(DATA / "insights.json"))
-    return areas, towns, hist, nat, meta, ins
+    tsf = pd.read_parquet(DATA / "ts_forecast.parquet").set_index(["net_type", "quadkey"])
+    tsm = json.load(open(DATA / "ts_metrics.json"))
+    return areas, towns, hist, nat, meta, ins, tsf, tsm
 
 
-areas, towns, hist, nat, meta, ins = load()
+areas, towns, hist, nat, meta, ins, tsf, tsm = load()
+T_LAST = int(hist["t"].max())
+
+
+def ts_html(mean_log: float, se_log: float, last_mbps: float, order: str, note: str = "") -> str:
+    """One line describing the ARIMA time-series forecast (fitted to this area's own history only)."""
+    if not np.isfinite(mean_log):
+        return f'<p class="nf-muted" style="margin:8px 0 0 0">Time-series model (ARIMA): not enough history for this area.</p>'
+    z = 1.2816
+    q50, q10, q90 = np.expm1(mean_log), np.expm1(mean_log - z * se_log), np.expm1(mean_log + z * se_log)
+    from scipy.stats import norm
+    p_up = 1 - norm.cdf((np.log1p(last_mbps) - mean_log) / max(se_log, 1e-3))
+    return (f'<div class="nf-row" style="border-top:1px dashed {LINE};margin-top:4px">{icon("speed", "#7c3aed", 20)}'
+            f'<div class="nf-q">Time-series model (ARIMA{order}, this area\'s own history): about {q50:.0f} Mbps'
+            f'<small>likely {q10:.0f} to {q90:.0f} Mbps, chance of going up {p_up:.0%}{note}</small></div></div>')
 Q = meta["questions"]
 NET_LABEL = {"mobile": "Mobile", "fixed": "Fixed broadband", "all": "Both networks"}
 QUESTION_UI = {
@@ -274,6 +291,7 @@ with tab_map:
                         f'<div class="nf-q">{txt}<small>chance of going up {p:.0%}</small></div>{pill(r[f"conf_{k}"], k)}</div>'
                         if k == "speed_up" else
                         f'<div class="nf-row">{mark}<div class="nf-q">{txt}<small>chance {p:.0%}</small></div>{pill(r[f"conf_{k}"], k)}</div>')
+            tsr = tsf.loc[(r["net_type"], r["quadkey"])] if (r["net_type"], r["quadkey"]) in tsf.index else None
             st.markdown(f"""<div class="nf-card"><h3>{icon("speed", "#0f766e")} {labels[pick]}</h3>
 <div style="display:flex;gap:24px;margin:6px 0">
 <div><span class="nf-muted">Now ({meta["latest"]})</span><div class="nf-big">{r["down_mbps"]:.0f} Mbps</div>
@@ -282,6 +300,7 @@ with tab_map:
 <span class="nf-muted">likely {r["speed_q10"]:.0f} to {r["speed_q90"]:.0f} Mbps</span></div></div>
 <p class="nf-muted" style="margin:2px 0 6px 0">Good for: {use_for(r["speed_q50"])}</p>
 {line("speed_up", QUESTION_UI["speed_up"])}{line("upload_ok", QUESTION_UI["upload_ok"])}{line("slowest20", QUESTION_UI["slowest20"])}
+{ts_html(tsr["arima_path4"], tsr["arima_se4"], r["down_mbps"], tsr["arima_order"]) if tsr is not None else ""}
 </div>""", unsafe_allow_html=True)
             h = hist[(hist["net_type"] == r["net_type"]) & (hist["quadkey"] == r["quadkey"])].sort_values("t")
             nn = nat[nat["net_type"] == r["net_type"]].sort_values("t")
@@ -291,10 +310,21 @@ with tab_map:
             hf.add_trace(go.Scatter(x=[quarter_name(t) for t in h["t"]], y=h["down_mbps"], name="This area",
                                     mode="lines+markers", line=dict(color="#0f766e")))
             hf.add_trace(go.Scatter(x=[meta["target"]] * 3, y=[r["speed_q10"], r["speed_q50"], r["speed_q90"]], mode="markers",
-                                    name="Forecast", marker=dict(color=["#99f6e4", "#0f766e", "#99f6e4"], size=[8, 12, 8], symbol="diamond"),
+                                    name="ML ensemble", marker=dict(color=["#99f6e4", "#0f766e", "#99f6e4"], size=[8, 12, 8], symbol="diamond"),
                                     error_y=None))
+            if tsr is not None and np.isfinite(tsr["arima_path4"]):
+                xs = [quarter_name(T_LAST + i) for i in range(1, 5)]
+                mean_ = np.array([tsr[f"arima_path{i}"] for i in range(1, 5)])
+                se_ = np.array([tsr[f"arima_se{i}"] for i in range(1, 5)])
+                hf.add_trace(go.Scatter(x=xs + xs[::-1], y=list(np.expm1(mean_ + 1.2816 * se_)) + list(np.expm1(mean_ - 1.2816 * se_))[::-1],
+                                        fill="toself", fillcolor="rgba(124,58,237,0.12)", line=dict(width=0), hoverinfo="skip", mode="lines",
+                                        name="ARIMA 80% range"))
+                hf.add_trace(go.Scatter(x=[quarter_name(T_LAST)] + xs, y=[r["down_mbps"]] + list(np.expm1(mean_)), name="ARIMA",
+                                        mode="lines", line=dict(color="#7c3aed", dash="dash")))
             hf.update_layout(height=260, margin=dict(l=0, r=0, t=10, b=0), legend=dict(orientation="h", y=1.15),
-                             yaxis_title="Mbps", plot_bgcolor="white", xaxis=dict(showgrid=False, nticks=8),
+                             yaxis_title="Mbps", plot_bgcolor="white",
+                             xaxis=dict(showgrid=False, nticks=8, categoryorder="array",
+                                        categoryarray=[quarter_name(t) for t in range(T_LAST + 5)]),
                              yaxis=dict(gridcolor=LINE))
             left.plotly_chart(hf, width="stretch", config=dict(displayModeBar=False))
 
@@ -393,6 +423,19 @@ def answer_html(k: str, p: float, conf: str, q50: float, down_now: float, before
     return f'<div class="nf-row">{mark}<div class="nf-q">{txt}<small>{lab} {p:.0%}{was}</small></div>{pill(conf, k)}</div>'
 
 
+@st.cache_data(show_spinner=False)
+def live_arima(net_type: str, quadkey: str, recent: tuple) -> tuple:
+    """Fit ARIMA live to the area's stored history, with the user's recent values replacing the stored ones."""
+    h = hist[(hist["net_type"] == net_type) & (hist["quadkey"] == quadkey)]
+    y = np.full(T_LAST + 1, np.nan)
+    y[h["t"].values] = np.log1p(h["down_mbps"].values)
+    for lag, v in zip((0, 1, 2, 4), recent):
+        if v is not None:
+            y[T_LAST - lag] = np.log1p(v)
+    f = fit_arima(clean_series(y))
+    return float(f["mean"][-1]), float(f["se"][-1])
+
+
 with tab_try:
     st.markdown(f'<p class="nf-muted">Enter your own speed-test results. The boxes start with real {meta["latest"]} values for the '
                 f'chosen town; the trained models predict {meta["target"]} as you type.</p>', unsafe_allow_html=True)
@@ -435,7 +478,9 @@ with tab_try:
 <div><span class="nf-muted">Download now</span><div class="nf-big">{down_now:.0f} Mbps</div></div>
 <div><span class="nf-muted">Next year</span><div class="nf-big" style="color:#0f766e">about {r["speed_q50"]:.0f} Mbps</div>
 <span class="nf-muted">likely {r["speed_q10"]:.0f} to {r["speed_q90"]:.0f} Mbps (was about {r0["speed_q50"]:.0f})</span></div></div>
-<p class="nf-muted" style="margin:2px 0 6px 0">Good for: {use_for(r["speed_q50"])}</p>{lines}</div>""", unsafe_allow_html=True)
+<p class="nf-muted" style="margin:2px 0 6px 0">Good for: {use_for(r["speed_q50"])}</p>{lines}
+{ts_html(*live_arima(tnet, tpl["quadkey"], tuple(inputs.get(k) for k in ("down_now", "down_3m", "down_6m", "down_1y"))), down_now,
+         "", ", refitted to your numbers")}</div>""", unsafe_allow_html=True)
 
 # ------------------------------------------------------------------ tab 5: how it works
 with tab_how:
@@ -510,6 +555,28 @@ with tab_how:
         "Mean error (Mbps)": st.column_config.NumberColumn(format="%.1f"), "Within 25%": st.column_config.NumberColumn(format="%.2f")})
     st.caption(f"Each area has only ~30 noisy quarters, so one model learned across all areas beats a model per area. "
                f"The \"likely A to B\" range covered the real speed for {sp['range_coverage']:.0%} of test areas.")
+
+    st.markdown("**Time-series models: ARIMA and ETS, one model per area**")
+    qrows = []
+    for k_, rows_ in tsm["questions"].items():
+        qrows.append({"Question": QUESTION_UI[k_]["short"],
+                      "ARIMA accuracy": rows_["ARIMA (per area)"]["accuracy"], "ARIMA ROC-AUC": rows_["ARIMA (per area)"]["auc"],
+                      "ETS ROC-AUC": rows_["ETS (per area)"]["auc"], "Chosen ML model ROC-AUC": rows_["Chosen ML model"]["auc"]})
+    t1, t2 = st.columns(2)
+    t1.dataframe(pd.DataFrame(qrows), hide_index=True, width="stretch",
+                 column_config={c: st.column_config.NumberColumn(format="%.3f") for c in
+                                ["ARIMA accuracy", "ARIMA ROC-AUC", "ETS ROC-AUC", "Chosen ML model ROC-AUC"]})
+    cover = {"Global LightGBM": meta["speed"]["range_coverage"]}
+    srows = [{"Speed forecast": nm, "Mean error (Mbps)": f"{v['mae_mbps']:.1f}", "Median error (Mbps)": f"{v['median_ae_mbps']:.1f}",
+              "80% range covered": (f"{v.get('range_coverage', cover.get(nm)):.2f}" if v.get("range_coverage", cover.get(nm)) is not None else "n/a")}
+             for nm, v in tsm["speed"].items()]
+    t2.dataframe(pd.DataFrame(srows), hide_index=True, width="stretch")
+    top_order = max(tsm["orders"], key=tsm["orders"].get) if tsm["orders"] else ""
+    st.caption(f"ARIMA(p,1,q) with drift is fitted to each area's own quarterly log speed; the order is chosen per area by AIC "
+               f"(most common {top_order}). ETS is exponential smoothing with a damped trend. Their forecast distributions give the "
+               f"same three answers. Compared on the same {tsm['n_areas']:,} test areas with at least 8 quarters of history. "
+               f"Per-area models sometimes extrapolate a short noisy trend far too far (large mean error, normal median error). "
+               f"Shown as the purple ARIMA line on each area's chart.")
 
     with st.expander("Model details: choice, tuning, significance, limits"):
         tl = q["tuned"]
