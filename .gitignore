@@ -1,0 +1,19 @@
+# environment
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+.claude/settings.local.json
+.playwright-mcp/
+catboost_info/
+
+# large or re-downloadable data (rebuilt by the scripts in src/)
+data/raw/
+data/processed/areas_all.parquet
+data/kaggle/
+*.log
+
+# submission bundles
+*.zip
+Assessment_Guidelines.pdf
