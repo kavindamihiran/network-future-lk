@@ -11,7 +11,7 @@ one quarter. It holds:
 | | |
 |---|---|
 | Rows | 25,387 labelled area-quarters (fixed broadband 14,911, mobile 10,476) |
-| Columns | 67: identifiers, the 43 model features (41 numeric plus district and province), 3 targets and future values |
+| Columns | 79: identifiers, the 55 model features (53 numeric plus district and province), 3 targets and future values |
 | Areas | 1,979 distinct ~2.4 km squares (2,869 square and network pairs) in all 25 districts, linked to 79 towns |
 | Time span | Features from 2019 Q1 to 2025 Q3; outcomes up to 2026 Q3 |
 | Unlabelled forecast rows | Latest quarter (2026 Q3), 2,628 areas with 20+ tests (used by the app) |
@@ -49,10 +49,18 @@ Intelligence data."
    - its elevation.
 4. **Features at quarter t** (only information available at t):
    - **Now:** log download and upload, latency, tests, devices, active tiles, network type, quarter of year.
-   - **History:** values 1, 2 and 4 quarters earlier, plus 1-quarter and 1-year changes in download, upload, latency
-     and test count; how long the area has been observed.
+   - **History (time series):** values 1, 2 and 4 quarters earlier; 1-quarter and 1-year changes in download,
+     upload, latency and test count; how long the area has been observed. For download and upload, rolling-window
+     features from the area's own series:
+     - the 4-quarter rolling mean and standard deviation (level and volatility);
+     - the 8-quarter least-squares trend slope;
+     - an exponentially weighted mean (alpha 0.5);
+     - how far today's value is from the recent level.
+
+     Every window uses only quarters up to t. Quarters with fewer than 5 tests count as missing, and the slope uses
+     the real quarter index, because series have gaps.
    - **Neighbourhood:** average speed within ~10 km and ~40 km, and the area's gap to them; national level and
-     1-year national change; the area's speed rank among all reliable areas; the other network's speed in the same
+     1-year and 1-quarter national change; the area's speed rank among all reliable areas; the other network's speed in the same
      square.
    - **Location:** latitude, longitude, district, province, distances, elevation.
 5. **Targets at t + 4 (one year later)**, for the same area and network:
