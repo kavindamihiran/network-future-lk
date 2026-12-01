@@ -21,6 +21,17 @@
   "tests_chg_1y",
   "quarters_seen",
   "n_obs_last4",
+  "down_mean4",
+  "down_std4",
+  "down_slope8",
+  "down_ewm",
+  "down_vs_mean4",
+  "down_vs_ewm",
+  "up_mean4",
+  "up_std4",
+  "up_slope8",
+  "up_ewm",
+  "up_vs_mean4",
   "near12_log_down",
   "near12_areas",
   "gap_near12",
@@ -30,6 +41,7 @@
   "gap_near10",
   "nat_log_down",
   "nat_change_1y",
+  "nat_change_1q",
   "gap_national",
   "speed_rank",
   "other_log_down",
@@ -87,11 +99,11 @@
   ]
  },
  "deployed": {
-  "speed_up": "lr",
+  "speed_up": "vote",
   "upload_ok": "vote",
   "slowest20": "vote"
  },
  "high": 0.8,
  "medium": 0.65,
- "speed_margin": 0.274745951740004
+ "speed_margin": 0.2648294635665437
 }

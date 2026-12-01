@@ -1,0 +1,102 @@
+{
+ "n_areas": 3038,
+ "n_test": 3043,
+ "orders": {
+  "(0, 1, 1)": 1878,
+  "(1, 1, 1)": 431,
+  "(0, 1, 0)": 418,
+  "(1, 1, 0)": 311
+ },
+ "questions": {
+  "speed_up": {
+   "ARIMA (per area)": {
+    "accuracy": 0.5770243581303489,
+    "balanced_accuracy": 0.5446840686906912,
+    "auc": 0.5879567058611523
+   },
+   "ETS (per area)": {
+    "accuracy": 0.5915075707702436,
+    "balanced_accuracy": 0.6114431925690205,
+    "auc": 0.6536074694778574
+   },
+   "Chosen ML model": {
+    "accuracy": 0.7560895325872284,
+    "balanced_accuracy": 0.6873620309050772,
+    "auc": 0.7770199289830321
+   },
+   "Logistic Regression (baseline)": {
+    "accuracy": 0.749177090190915,
+    "balanced_accuracy": 0.6778260370975603,
+    "auc": 0.7641905949616451
+   }
+  },
+  "upload_ok": {
+   "ARIMA (per area)": {
+    "accuracy": 0.7514812376563529,
+    "balanced_accuracy": 0.7506228576546357,
+    "auc": 0.8356347855822702
+   },
+   "ETS (per area)": {
+    "accuracy": 0.7419354838709677,
+    "balanced_accuracy": 0.7595087566458505,
+    "auc": 0.8422292401136613
+   },
+   "Chosen ML model": {
+    "accuracy": 0.792955892034233,
+    "balanced_accuracy": 0.7716351438271957,
+    "auc": 0.8691800465718402
+   },
+   "Logistic Regression (baseline)": {
+    "accuracy": 0.7903225806451613,
+    "balanced_accuracy": 0.7530634012098908,
+    "auc": 0.8563259743854879
+   }
+  },
+  "slowest20": {
+   "ARIMA (per area)": {
+    "accuracy": 0.8074391046741277,
+    "balanced_accuracy": 0.6997058353969015,
+    "auc": 0.8140288661754865
+   },
+   "ETS (per area)": {
+    "accuracy": 0.814680710994075,
+    "balanced_accuracy": 0.7110573281294053,
+    "auc": 0.8279483547502827
+   },
+   "Chosen ML model": {
+    "accuracy": 0.8439763001974984,
+    "balanced_accuracy": 0.6896074295244792,
+    "auc": 0.8645117241238753
+   },
+   "Logistic Regression (baseline)": {
+    "accuracy": 0.8406846609611587,
+    "balanced_accuracy": 0.7061805138029776,
+    "auc": 0.8594728814883505
+   }
+  }
+ },
+ "speed": {
+  "ARIMA (per area)": {
+   "mae_mbps": 33.18588648860822,
+   "median_ae_mbps": 16.01528535280128,
+   "within_25pct": 0.32422646477946016,
+   "range_coverage": 0.6056616194865043
+  },
+  "ETS (per area)": {
+   "mae_mbps": 62.75170942888759,
+   "median_ae_mbps": 16.28886679149823,
+   "within_25pct": 0.3140223831468071,
+   "range_coverage": 0.5128373930217248
+  },
+  "Global LightGBM": {
+   "mae_mbps": 22.23062584341744,
+   "median_ae_mbps": 12.313110252135655,
+   "within_25pct": 0.39499670836076367
+  },
+  "Naive (no change)": {
+   "mae_mbps": 26.18153267986973,
+   "median_ae_mbps": 16.51053540163575,
+   "within_25pct": 0.3136932192231731
+  }
+ }
+}
