@@ -1,0 +1,80 @@
+town,lat,lon,population,capital
+Colombo,6.93548,79.84868,648034,True
+Dehiwala-Mount Lavinia,6.84019,79.87116,219827,False
+Maharagama,6.848,79.9265,195355,False
+Jaffna,9.66845,80.00742,169102,True
+Moratuwa,6.773,79.8816,168280,False
+Negombo,7.2083,79.8358,137223,False
+Pita Kotte,6.8905,79.9015,118179,False
+Kandy,7.2906,80.6336,111701,True
+Trincomalee,8.5778,81.2289,108420,True
+Kalmunai,7.40902,81.83472,100171,False
+Galle,6.0461,80.2103,93118,True
+Point Pedro,9.81667,80.23333,89810,False
+Batticaloa,7.7102,81.6924,86742,True
+Katunayaka,7.16992,79.88837,84643,False
+Ambalantota,6.1196,81.0214,80506,False
+Valvedditturai,9.81667,80.16667,78205,False
+Matara,5.94851,80.53528,76254,True
+Dambulla,7.86,80.65167,66716,False
+Kolonnawa,6.9329,79.8848,64887,False
+Anuradhapura,8.31223,80.41306,60943,True
+Vavuniya,8.7514,80.4971,60176,True
+Beliatta,6.0496,80.73252,58675,False
+Hendala,6.9909,79.883,56978,False
+Ambalangoda,6.2355,80.0538,56783,False
+Ratnapura,6.6858,80.4036,47832,True
+Badulla,6.9802,81.0577,47587,True
+Pottuvil,6.8762,81.8267,45727,False
+Puttalam,8.0362,79.8283,45661,True
+Devinuwara,5.92825,80.5888,45000,False
+Ampara,7.29754,81.68202,43720,True
+Welisara,7.0281,79.9014,41306,False
+Kalutara,6.5831,79.9593,37081,True
+Bentota,6.42598,79.99575,37000,False
+Matale,7.4698,80.6217,36462,True
+Mannar,8.98945,79.87842,35817,True
+Homagama,6.844,80.0024,34664,False
+Beruwala,6.4788,79.9828,34250,False
+Panadura,6.7132,79.9026,33735,False
+Mulleriyawa,6.933,79.9297,33540,False
+Ja Ela,7.0744,79.8919,32175,False
+Mullaitivu,9.268,80.815,28973,True
+Kurunegala,7.4839,80.3683,28571,True
+Nuwara Eliya,6.97078,80.78286,27500,True
+Chilaw,7.57583,79.79528,24712,False
+Gampola,7.1643,80.5696,24283,False
+Eravur Town,7.7782,81.6038,22982,False
+Hanwella Ihala,6.9012,80.0852,22918,False
+Weligama,5.97501,80.42968,22179,False
+Vakarai,8.13333,81.43333,21000,False
+Kataragama,6.4134,81.3346,20935,False
+Hambantota,6.1241,81.1185,19999,True
+Kegalle,7.2523,80.3436,17962,True
+Hatton,6.8916,80.5955,15073,False
+Polonnaruwa,7.93965,81.00274,13900,True
+Kilinochchi,9.3961,80.3982,13006,True
+Tangalle,6.02338,80.79738,10497,False
+Monaragala,6.8714,81.3487,10236,True
+Wellawaya,6.73694,81.10279,10000,False
+Gampaha,7.0897,79.9925,9350,True
+Horana South,6.7159,80.0626,8982,False
+Keppapularu,9.2754,80.7553,8361,False
+Wattegama,6.7989,81.4808,8000,False
+Minuwangoda,7.1663,79.9533,7772,False
+Horawala Junction,6.48088,80.12708,7500,False
+Kuliyapitiya,7.4688,80.0401,6877,False
+Ella Town,6.8756,81.0463,5000,False
+Mihintale,8.3593,80.5103,5000,False
+Haputale,6.76566,80.95104,4721,False
+Mirissa city,5.94655,80.45831,4695,False
+Talawakele,6.9371,80.6581,3545,False
+Koggala,5.9886,80.3286,3000,False
+Talpe,5.9999,80.2787,3000,False
+Mawalgama,6.9153,80.1302,2033,False
+Unawatuna,6.0212,80.2503,2000,False
+Bogahakumbura,7.0869,81.022,1500,False
+Hikkaduwa,6.1407,80.1012,1300,False
+Kadugannawa,7.2547,80.5242,1214,False
+Urawatawangoda,6.0529,80.8427,1173,False
+Sigiriya,7.94946,80.75037,1001,False
