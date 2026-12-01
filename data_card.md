@@ -11,7 +11,7 @@ one quarter. It holds:
 | | |
 |---|---|
 | Rows | 25,387 labelled area-quarters (fixed broadband 14,911, mobile 10,476) |
-| Columns | 67: identifiers, 45 features, 3 targets and future values |
+| Columns | 67: identifiers, the 43 model features (41 numeric plus district and province), 3 targets and future values |
 | Areas | 1,979 distinct ~2.4 km squares (2,869 square and network pairs) in all 25 districts, linked to 79 towns |
 | Time span | Features from 2019 Q1 to 2025 Q3; outcomes up to 2026 Q3 |
 | Unlabelled forecast rows | Latest quarter (2026 Q3), 2,628 areas with 20+ tests (used by the app) |
