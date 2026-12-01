@@ -7,6 +7,9 @@ Areas: Ookla's ~600 m tiles are grouped into ~2.4 km squares (zoom-14 quadkeys) 
 Single tiles are very noisy (a tile's speed often doubles or halves from one quarter to the next just because
 different people ran tests), so areas with at least 20 tests give much more reliable numbers.
 
+Time-series features: lags (1, 2, 4 quarters), changes, 4-quarter rolling mean and volatility, 8-quarter trend slope,
+exponentially weighted level, and the gap between today and the recent level, all computed from quarters <= t only.
+
 Targets (the three questions the app answers):
     y_speed_up   will the area's download speed be higher one year from now?
     y_upload_ok  will the area's upload speed be at least 10 Mbps one year from now?
@@ -21,6 +24,7 @@ Output: data/processed/areas_all.parquet          every area-quarter, used for f
 from __future__ import annotations
 
 import glob
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -94,7 +98,8 @@ def add_neighbourhood(df: pd.DataFrame) -> pd.DataFrame:
              .agg(wl=("wl", "sum"), w=("tests", "sum")).reset_index().sort_values(["net_type", "t"]))
     nat["nat_log_down"] = nat["wl"] / nat["w"]
     nat["nat_change_1y"] = nat.groupby("net_type")["nat_log_down"].diff(4)
-    df = df.merge(nat[["net_type", "t", "nat_log_down", "nat_change_1y"]], on=["net_type", "t"], how="left")
+    nat["nat_change_1q"] = nat.groupby("net_type")["nat_log_down"].diff(1)
+    df = df.merge(nat[["net_type", "t", "nat_log_down", "nat_change_1y", "nat_change_1q"]], on=["net_type", "t"], how="left")
     df["gap_national"] = df["log_down"] - df["nat_log_down"]
     # percentile rank of current speed among reliable areas (>= MIN_TESTS) of the same network type and quarter
     ok = df["tests"] >= MIN_TESTS
@@ -119,6 +124,64 @@ def add_history(df: pd.DataFrame) -> pd.DataFrame:
     df["tests_chg_1y"] = np.log1p(df["tests"]) - np.log1p(df["tests_lag4"])
     df["quarters_seen"] = df["t"] - df.groupby(["net_type", "quadkey"])["t"].transform("min")
     df["n_obs_last4"] = df[["log_down_lag1", "log_down_lag2", "log_down_lag4"]].notna().sum(axis=1)
+    return df
+
+
+def _window_features(A: np.ndarray, prefix: str) -> dict[str, np.ndarray]:
+    """Rolling-window statistics of each row's quarterly series (areas x quarters, NaN = no data).
+
+    Every value at column t uses only columns <= t, so nothing from the future leaks in. Series have gaps,
+    so the trend slope uses the real quarter index as x and needs at least 4 observed quarters.
+    """
+    n, T = A.shape
+    out = {f"{prefix}_mean4": np.full((n, T), np.nan), f"{prefix}_std4": np.full((n, T), np.nan),
+           f"{prefix}_slope8": np.full((n, T), np.nan), f"{prefix}_ewm": np.full((n, T), np.nan)}
+    ewm = np.full(n, np.nan)
+    for t in range(T):
+        w = A[:, max(0, t - 3):t + 1]
+        cnt = np.isfinite(w).sum(axis=1)
+        with np.errstate(all="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)  # empty windows give NaN, which is intended
+            out[f"{prefix}_mean4"][:, t] = np.where(cnt >= 2, np.nanmean(w, axis=1), np.nan)
+            out[f"{prefix}_std4"][:, t] = np.where(cnt >= 3, np.nanstd(w, axis=1), np.nan)
+            # least-squares slope over the last 8 quarters (log change per quarter)
+            y = A[:, max(0, t - 7):t + 1]
+            x = np.arange(max(0, t - 7), t + 1, dtype=float)[None, :].repeat(n, axis=0)
+            m = np.isfinite(y)
+            k = m.sum(axis=1)
+            xm = np.where(m, x, 0).sum(axis=1) / np.maximum(k, 1)
+            ym = np.where(m, y, 0).sum(axis=1) / np.maximum(k, 1)
+            cov = np.where(m, (x - xm[:, None]) * (np.nan_to_num(y) - ym[:, None]), 0).sum(axis=1)
+            var = np.where(m, (x - xm[:, None]) ** 2, 0).sum(axis=1)
+            out[f"{prefix}_slope8"][:, t] = np.where((k >= 4) & (var > 0), cov / np.where(var > 0, var, 1), np.nan)
+        # exponentially weighted mean (alpha 0.5); carries the last value through quarters without data
+        cur = A[:, t]
+        has = np.isfinite(cur)
+        ewm = np.where(has, np.where(np.isfinite(ewm), 0.5 * cur + 0.5 * ewm, cur), ewm)
+        out[f"{prefix}_ewm"][:, t] = ewm
+    return out
+
+
+def add_time_series(df: pd.DataFrame) -> pd.DataFrame:
+    """Time-series features from each area's own quarterly series: rolling level and volatility (4 quarters),
+    trend slope (8 quarters), exponentially weighted level, and how far today is from the recent level.
+    Quarters with fewer than 5 tests are treated as missing because they are too noisy."""
+    T = int(df["t"].max()) + 1
+    key = df["net_type"] + "_" + df["quadkey"]
+    ok = df["tests"] >= 5
+    feats = []
+    for col, prefix in (("log_down", "down"), ("log_up", "up")):
+        wide = (df[ok].assign(k=key[ok]).pivot_table(index="k", columns="t", values=col).reindex(columns=range(T)))
+        res = _window_features(wide.to_numpy(), prefix)
+        long = pd.DataFrame({name: arr.ravel() for name, arr in res.items()})
+        long["k"] = np.repeat(wide.index.values, T)
+        long["t"] = np.tile(np.arange(T), len(wide))
+        feats.append(long.set_index(["k", "t"]))
+    f = pd.concat(feats, axis=1).reset_index()
+    df = df.assign(k=key).merge(f, on=["k", "t"], how="left").drop(columns="k")
+    df["down_vs_mean4"] = df["log_down"] - df["down_mean4"]
+    df["down_vs_ewm"] = df["log_down"] - df["down_ewm"]
+    df["up_vs_mean4"] = df["log_up"] - df["up_mean4"]
     return df
 
 
@@ -156,6 +219,7 @@ def main() -> None:
     print("inside Sri Lanka:", len(df), "| unique areas:", df["quadkey"].nunique())
     df = add_neighbourhood(df)
     df = add_history(df)
+    df = add_time_series(df)
     df = add_other_network(df)
     df = add_targets(df)
     df["quarter_of_year"] = df["quarter"]
