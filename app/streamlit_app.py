@@ -205,7 +205,7 @@ with tab_map:
     fig.update_layout(map=dict(style="carto-positron", center=center, zoom=zoom, bounds=SL_BOUNDS),
                       margin=dict(l=0, r=0, t=0, b=0), height=640, showlegend=False,
                       hoverlabel=dict(bgcolor="white", font_size=12, bordercolor=LINE))
-    left.plotly_chart(fig, use_container_width=True, config=dict(displayModeBar=False, scrollZoom=True))
+    left.plotly_chart(fig, width="stretch", config=dict(displayModeBar=False, scrollZoom=True))
     left.markdown(f'<span class="nf-muted">Colour: green = good, red = poor for "{qi["label"]}". '
                   f'{"Point size = number of areas. Pick a town to light up its areas." if town == "All of Sri Lanka" else "Each square is one ~2.4 km area."}</span>',
                   unsafe_allow_html=True)
@@ -213,7 +213,7 @@ with tab_map:
     with right:
         if town == "All of Sri Lanka":
             share_col = {"speed_up": "p_speed_up", "upload_ok": "p_upload_ok", "slowest20": "p_slowest20"}[qkey]
-            nat_share = (ad[share_col] >= .5).mean()
+            nat_share = ad["likely_up"].mean() if qkey == "speed_up" else (ad[share_col] >= .5).mean()
             mean_p = ad.groupby("town")[share_col].mean()
             tw2 = tw[tw["areas"] >= 3].assign(mp=lambda d: d["town"].map(mean_p))
             good_first = qi["good_high"]
@@ -235,7 +235,7 @@ with tab_map:
             n = len(sel)
 
             def bar(k, good_high):
-                share = (sel[f"p_{k}"] >= .5).mean()
+                share = sel["likely_up"].mean() if k == "speed_up" else (sel[f"p_{k}"] >= .5).mean()
                 col = GOOD if (share >= .5) == good_high else BAD
                 return share, f'<div class="nf-bar"><div style="width:{share * 100:.0f}%;background:{col}"></div></div>'
             s1, b1 = bar("speed_up", True)
@@ -246,7 +246,7 @@ with tab_map:
 <div style="display:flex;gap:24px;margin:10px 0 6px 0">
 <div><span class="nf-muted">Typical speed now</span><div class="nf-big">{sel["down_mbps"].median():.0f} Mbps</div></div>
 <div><span class="nf-muted">Next year, about</span><div class="nf-big" style="color:#0f766e">{sel["speed_q50"].median():.0f} Mbps</div></div></div>
-<div class="nf-row"><div class="nf-q">{icon("up")} Speed going up<small>{(sel["p_speed_up"] >= .5).sum()} of {n} areas</small>{b1}</div></div>
+<div class="nf-row"><div class="nf-q">{icon("up")} Speed going up<small>{int(sel["likely_up"].sum())} of {n} areas</small>{b1}</div></div>
 <div class="nf-row"><div class="nf-q">{icon("upload")} Upload 10+ Mbps<small>{(sel["p_upload_ok"] >= .5).sum()} of {n} areas</small>{b2}</div></div>
 <div class="nf-row"><div class="nf-q">{icon("alert")} At risk of slowest 20%<small>{(sel["p_slowest20"] >= .5).sum()} of {n} areas</small>{b3}</div></div>
 </div>""", unsafe_allow_html=True)
@@ -295,7 +295,7 @@ with tab_map:
                              yaxis_title="Mbps", plot_bgcolor="white", xaxis=dict(showgrid=False, nticks=8),
                              yaxis=dict(gridcolor=LINE))
             left.markdown(f"**Download speed history: {labels[pick]}**")
-            left.plotly_chart(hf, use_container_width=True, config=dict(displayModeBar=False))
+            left.plotly_chart(hf, width="stretch", config=dict(displayModeBar=False))
 
 # ------------------------------------------------------------------ tab 2: priority list
 with tab_list:
@@ -319,13 +319,13 @@ with tab_list:
         "District": d["district"], "Network": d["net_type"].map(NET_LABEL),
         "Speed now (Mbps)": d["down_mbps"].round(1), "Next year, about (Mbps)": d["speed_q50"].round(1),
         "Chance of slowest 20%": (d["p_slowest20"] * 100).round(0), "Confidence": d["conf_slowest20"]})
-    st.dataframe(show, hide_index=True, use_container_width=True, height=480,
+    st.dataframe(show, hide_index=True, width="stretch", height=480,
                  column_config={"Chance of slowest 20%": st.column_config.ProgressColumn(format="%.0f%%", min_value=0, max_value=100)})
     by_town = (areas.assign(risk=areas["p_slowest20"] >= .5).groupby("town")["risk"].sum().sort_values(ascending=False).head(15))
     bf = go.Figure(go.Bar(x=by_town.values[::-1], y=by_town.index[::-1], orientation="h", marker_color=BAD))
     bf.update_layout(title="Towns with the most at-risk areas (both networks)", height=420, margin=dict(l=0, r=0, t=40, b=0),
                      plot_bgcolor="white", xaxis=dict(gridcolor=LINE, title="areas at risk"))
-    st.plotly_chart(bf, use_container_width=True, config=dict(displayModeBar=False))
+    st.plotly_chart(bf, width="stretch", config=dict(displayModeBar=False))
 
 # ------------------------------------------------------------------ tab 3: insights
 with tab_ins:
@@ -349,13 +349,13 @@ with tab_ins:
         f.add_trace(go.Scatter(x=x["year"], y=x["down_mbps"], name=NET_LABEL[n_], mode="lines+markers", line=dict(color=col)))
     f.update_layout(title="1. Internet in Sri Lanka keeps getting faster", height=330, margin=dict(l=0, r=0, t=40, b=0),
                     plot_bgcolor="white", yaxis=dict(title="typical download, Mbps", gridcolor=LINE), legend=dict(orientation="h", y=-0.15))
-    a1.plotly_chart(f, use_container_width=True, config=dict(displayModeBar=False))
+    a1.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
     a1.caption(f"Test-weighted average over areas with {meta['min_tests']}+ tests; the last year covers the quarters published so far.")
     bg = pd.DataFrame(cu["by_group"])
     f = go.Figure(go.Bar(x=bg["group"], y=bg["median_growth_pct"], marker_color="#0f766e"))
     f.update_layout(title="2. Slower areas grow faster the next year", height=330, margin=dict(l=0, r=0, t=40, b=0),
                     plot_bgcolor="white", yaxis=dict(title="median 1-year growth, %", gridcolor=LINE), xaxis_title="area's speed today")
-    a2.plotly_chart(f, use_container_width=True, config=dict(displayModeBar=False))
+    a2.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
     a2.caption(f"Spearman correlation between an area's gap to the national level and its next-year growth: "
                f"{cu['spearman']:.2f} (p < 0.001, {cu['n']:,} area-years). Slow areas tend to catch up, but not all of them do.")
     b1, b2 = st.columns(2)
@@ -363,7 +363,7 @@ with tab_ins:
     f = go.Figure(go.Scatter(x=cgd["year"], y=cgd["ratio"], mode="lines+markers", line=dict(color=BAD)))
     f.update_layout(title="3. The gap between Colombo's area and distant areas", height=330, margin=dict(l=0, r=0, t=40, b=0),
                     plot_bgcolor="white", yaxis=dict(title="speed ratio: within 30 km / 150+ km", gridcolor=LINE))
-    b1.plotly_chart(f, use_container_width=True, config=dict(displayModeBar=False))
+    b1.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
     lo = cgd.loc[cgd["ratio"].idxmin()]
     b1.caption(f"The gap narrowed to {lo['ratio']:.2f}x in {int(lo['year'])}, then widened again to {cgd['ratio'].iat[-1]:.2f}x. "
                f"Areas farther from Colombo are slower in every year (Spearman p < 0.001 each year).")
@@ -371,7 +371,7 @@ with tab_ins:
     f = go.Figure(go.Bar(x=pm["down_mbps"], y=pm["province"], orientation="h", marker_color="#6366f1"))
     f.update_layout(title=f"4. Provinces differ ({pv['year']})", height=330, margin=dict(l=0, r=0, t=40, b=0),
                     plot_bgcolor="white", xaxis=dict(title="median area download, Mbps", gridcolor=LINE))
-    b2.plotly_chart(f, use_container_width=True, config=dict(displayModeBar=False))
+    b2.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
     b2.caption(f"Kruskal-Wallis test across provinces: p = {pv['p']:.1e}. The differences are far too large to be chance.")
 
 # ------------------------------------------------------------------ tab 4: how it works
@@ -391,7 +391,7 @@ against real outcomes, like a weather forecast: "High confidence" means the mode
     st.markdown(f"**Honest test**: models trained on data up to {meta['data']['train_until']}, then checked on forecasts made in "
                 f"{meta['data']['test_quarters'][0]} and {meta['data']['test_quarters'][1]} against what really happened one year later "
                 f"({meta['data']['test_rows']:,} area forecasts the models never saw).")
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     notes = []
     for k, q in Q.items():
         if q["model"].startswith("Logistic"):
@@ -412,7 +412,7 @@ against real outcomes, like a weather forecast: "High confidence" means the mode
         f.add_trace(go.Bar(x=cf["band"], y=cf["majority_in_band"], name="always common answer", marker_color=LINE))
         f.update_layout(title=q["title"], height=300, margin=dict(l=0, r=0, t=40, b=0), barmode="group", plot_bgcolor="white",
                         yaxis=dict(range=[0, 1.1], tickformat=".0%", gridcolor=LINE), legend=dict(orientation="h", y=-0.2))
-        col.plotly_chart(f, use_container_width=True, config=dict(displayModeBar=False))
+        col.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
         col.caption(f"Share of areas: " + ", ".join(f"{r.band} {r.share:.0%}" for r in cf.itertuples()) +
                     f". Better than the simple rule ({q['rule']}): McNemar p = {q['p_vs_rule']:.1g}.")
     sr = meta["speed_range"]

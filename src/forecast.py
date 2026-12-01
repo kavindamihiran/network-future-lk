@@ -75,10 +75,14 @@ def main() -> None:
     now["speed_q10"] = np.minimum(now["speed_q10"], now["speed_q50"])
     now["speed_q90"] = np.maximum(now["speed_q90"], now["speed_q50"])
 
+    # "likely to get faster" only when the yes/no model and the speed estimate agree (the app says
+    # "about the same" when they disagree), so town counts match the area cards
+    now["likely_up"] = (now["p_speed_up"] >= .5) & (now["speed_q50"] > now["down_mbps"])
+
     b = np.array([quadkey_bounds(q) for q in now["quadkey"]])
     now["west"], now["south"], now["east"], now["north"] = b.T
     keep = ["net_type", "quadkey", "lat", "lon", "west", "south", "east", "north", "district", "province", "town", "town_km",
-            "tests", "down_mbps", "up_mbps", "lat_ms", "speed_rank", "speed_q10", "speed_q50", "speed_q90"] + \
+            "tests", "down_mbps", "up_mbps", "lat_ms", "speed_rank", "speed_q10", "speed_q50", "speed_q90", "likely_up"] + \
            [c for c in now.columns if c.startswith(("p_", "conf_"))]
     areas = now[keep].copy()
     areas.to_parquet(APP / "areas.parquet", index=False)
@@ -94,7 +98,7 @@ def main() -> None:
                              areas=len(g), median_km=float(g["town_km"].median()),
                              speed_now=float(g["down_mbps"].median()), speed_next=float(g["speed_q50"].median()),
                              upload_now=float(g["up_mbps"].median()),
-                             share_speed_up=float((g["p_speed_up"] >= .5).mean()),
+                             share_speed_up=float(g["likely_up"].mean()),
                              share_upload_ok=float((g["p_upload_ok"] >= .5).mean()),
                              n_slowest20=int((g["p_slowest20"] >= .5).sum()),
                              mean_p_slowest20=float(g["p_slowest20"].mean())))
