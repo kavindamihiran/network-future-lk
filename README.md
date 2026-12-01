@@ -1,7 +1,8 @@
 # Network Future LK
 
 **A next-year internet report card for every ~2.4 km area of Sri Lanka**, built from 8 years of public Ookla
-speed-test data with classical machine learning (CM3720 coursework).
+speed-test data with classical machine learning and time-series models (CM3720 coursework). No neural networks or
+deep learning are used.
 
 - **Live app:** _link added after deployment_
 - **Dataset (Kaggle):** https://www.kaggle.com/datasets/kavindamihiran/network-future-lk
@@ -22,103 +23,143 @@ matter more:
 For every area with reliable data, the app forecasts one year ahead and answers three plain questions. Each answer
 has a confidence level that was checked against what really happened.
 
-| Question | Who it helps | Model | Accuracy | Right when "High confidence" |
-|---|---|---|---|---|
-| Will download speed go up? | Households, students | Logistic Regression | 74.9% (always "yes": 69.5%) | 87.4% (39% of areas) |
-| Will upload be 10 Mbps or more (enough for video calls and working from home)? | Remote workers, businesses | Soft voting ensemble | 79.5% (no change: 75.7%) | 92.6% (56% of areas) |
-| Will the area be among Sri Lanka's slowest 20%? | Internet providers, TRCSL | Soft voting ensemble | used as a ranked priority list: 87% of its top 100 areas were right (ranking by today's speed: 75%, random: 20%); ROC-AUC 0.863 | see note below |
+| Question | Who it helps | Deployed model: accuracy (ROC-AUC) | Logistic Regression baseline | Simple rule / always the common answer | Right when "High confidence" |
+|---|---|---|---|---|---|
+| Will download speed go up? | Households, students | **75.6% (0.777)** | 74.9% (0.764) | 69.5% | 88.8% (36% of areas) |
+| Will upload be 10 Mbps or more (video calls, working from home)? | Remote workers, businesses | **79.3% (0.869)** | 79.0% (0.856) | 75.7% | 92.7% (55% of areas) |
+| Will the area be among Sri Lanka's slowest 20%? | Internet providers, TRCSL | **84.4% (0.865)** | 84.0% (0.859) | 80.1% | priority list: 89% of the top 100 are right (today's speed alone: 75%) |
 
-Note on the slowest-20% question: only 1 area in 5 is a "yes", so plain accuracy flatters it (84.4% versus 80.1% for
-always answering "no"). At the 50% cut-off its balanced accuracy (0.69) is no better than the simple rule's (0.72);
-its real strength is ranking, so the app uses it as a priority list.
+The deployed model for all three questions is a **soft voting ensemble** of Logistic Regression, LightGBM and
+CatBoost. It was chosen by the rolling backtest from the complex models only.
 
-Each answer also comes with a rough speed figure: "about X Mbps, likely A to B". The range is calibrated to contain
-the real speed about 80% of the time (81% in testing).
+The slowest-20% question needs a note. Only 1 area in 5 is a "yes", so plain accuracy flatters it, and its real
+strength is ranking. The app therefore uses it as a ranked **priority list**.
 
-The map shows **towns as points**: 79 GeoNames towns, 78 of which have at least one forecast area. Pick a town and its areas light up as squares, each with
-its own report card. A **priority list** ranks the areas most likely to stay among the slowest 20%. Of its top 100
-areas in testing:
-- 87% really ended up among the slowest 20%;
-- ranking by today's speed alone gives 75%;
-- picking at random gives 20%.
+The app also gives:
+- **A rough speed figure:** "about X Mbps, likely A to B", where the range is calibrated to contain the real speed
+  80% of the time.
+- **A time-series forecast:** an ARIMA model fitted to that area's own history (see below).
 
-## How it was tested
-Everything was tested by time, so that nothing from the future leaked into training:
+**App tabs:**
+- **Map:** towns as points; pick a town and its areas light up, each with a report card and history chart.
+- **Try it yourself:** enter your own speed-test numbers and the trained models predict live, including a live
+  ARIMA refit.
+- **Priority list.**
+- **Insights.**
+- **How it works.**
 
-- **Held-out test.**
-  - **Training:** data up to 2024 Q2.
-  - **Test set:** forecasts made in 2025 Q2 and Q3, checked against what really happened in 2026 Q2 and Q3.
-  - **Size:** 3,043 area forecasts the models never saw.
-- **Rolling backtest.** Five periods (2022 Q3 to 2024 Q3). Each period trains on data from at least 4 quarters
-  earlier, so no training label overlaps the evaluation period.
-- **Models.**
-  - Simple rule (no ML).
-  - Logistic Regression as the baseline.
+## How the models were built
+1. **Develop (2019 to 2024).** Train baselines and complex models, tune them, and compare them in a rolling
+   backtest: five periods from 2022 Q3 to 2024 Q3. Each period trains only on data from at least 4 quarters earlier,
+   so no training label overlaps the evaluated period.
+2. **Test (2025, checked against 2026).** The chosen models forecast 3,043 area-quarters they never saw. The forecasts
+   were made in 2025 Q2 and Q3 and compared with what really happened one year later.
+3. **Forecast (2027).** The chosen models are retrained on all data (2019 to 2026 Q3) and forecast 2027 Q3.
+
+**Models (classical ML only):**
+- **Baselines:** a simple rule, Logistic Regression and a single Decision Tree.
+- **Complex models:**
   - Random Forest.
-  - LightGBM and CatBoost, both tuned with Optuna.
-  - Soft voting ensemble (Logistic Regression + LightGBM + CatBoost).
-  - The deployed model for each question is the one with the best mean backtest ROC-AUC.
-- **Significance.**
-  - **Against the simple rule:** every deployed model is more accurate (McNemar test: p = 9e-9, 2e-8 and 5e-38).
-    For the slowest-20% question this holds for plain accuracy only, not balanced accuracy (see the note above).
-  - **Ensemble against Logistic Regression:** for upload and slowest 20%, the ensemble beat it in 5 of 5 backtest
-    periods (sign test p = 0.031). The ROC-AUC gain's 95% cluster-bootstrap confidence intervals exclude zero:
-    [+0.012, +0.021] and [+0.002, +0.009].
-  - **Speed going up:** the complex models were no better than Logistic Regression, so the simpler model is
-    deployed.
-- **Speed figure.** The middle estimate has a mean absolute error of 22.2 Mbps; assuming no change gives 26.2 Mbps.
-  It is within 25% of the real speed for only 39% of areas, so the app shows it as a rough figure with a range.
+  - **LightGBM** and **CatBoost**, tuned with Optuna: 30 and 10 trials per question, scored on time-ordered
+    validation periods.
+  - **Soft voting ensemble.**
+  - **Stacking ensemble:** a meta Logistic Regression trained only on walk-forward out-of-fold predictions.
+
+Training runs on Kaggle (`kaggle/run_on_kaggle.sh`) or locally (`./run.sh train`).
+
+**Time-series features** come from each area's own quarterly series, using past quarters only:
+- lags of 1, 2 and 4 quarters, and changes;
+- a 4-quarter rolling mean and volatility;
+- an 8-quarter trend slope;
+- an exponentially weighted level;
+- the gap from the recent level.
+
+The ablation study on the held-out test shows they add the most:
+
+| Question | This quarter only | + own history (time series) | All 55 features |
+|---|---|---|---|
+| Speed going up (ROC-AUC) | 0.674 | 0.777 | 0.780 |
+| Upload 10+ Mbps | 0.848 | 0.868 | 0.870 |
+| Slowest 20% | 0.845 | 0.870 | 0.864 |
+
+**Significance.**
+- **Against the simple rule:** the deployed models are more accurate (McNemar test p = 4e-11, 2e-7 and 3e-37).
+- **Against Logistic Regression:** the ROC-AUC gain's 95% cluster-bootstrap confidence intervals are all above zero:
+  [+0.006, +0.020], [+0.009, +0.016] and [+0.002, +0.008].
+- **Backtest:** the ensemble beat Logistic Regression in 4, 5 and 5 of the 5 periods.
+- **Calibration:** reliability curves and Brier scores are shown in the app.
+
+## Time-series models: ARIMA and ETS
+Besides the global ML models, every area also gets its own classical time-series models, fitted only to its own
+quarterly log speed (`src/time_series.py`, statsmodels):
+- **ARIMA(p,1,q) with drift.** The order is chosen per area by AIC from (0,1,0), (0,1,1), (1,1,0) and (1,1,1);
+  (0,1,1) was chosen most often.
+- **ETS.** Exponential smoothing with a damped additive trend.
+
+Their 4-quarter-ahead forecast distributions answer the same three questions and give a speed range. They were
+compared with the ML ensemble on the same 3,038 test areas with at least 8 quarters of history:
+
+| | ARIMA | ETS | ML ensemble |
+|---|---|---|---|
+| Speed going up (ROC-AUC) | 0.588 | 0.654 | **0.777** |
+| Upload 10+ Mbps (ROC-AUC) | 0.836 | 0.842 | **0.869** |
+| Slowest 20% (ROC-AUC) | 0.814 | 0.828 | **0.865** |
+| Speed figure, median error (Mbps) | 16.0 | 16.3 | **12.3** (global LightGBM) |
+
+Each area has only ~30 short, noisy quarters. A model per area sometimes extrapolates a noisy trend too far, while one
+model learned across all areas, with neighbourhood and national context, is more accurate. The app still shows the
+ARIMA forecast for every area: a purple dashed line with an 80% band on the area chart, and a live refit in "Try it
+yourself".
 
 ## What the data shows
 Each pattern below comes with a statistical test, computed by `src/insights.py`:
-1. **Speeds have about tripled since 2019.** Typical mobile download speed went from 22 to 64 Mbps and fixed
-   broadband from 18 to 49 Mbps, both test-weighted (2026 covers Q1 to Q3).
+1. **Speeds have about tripled since 2019.** Mobile went from 22 to 64 Mbps and fixed broadband from 18 to 49 Mbps,
+   both test-weighted (2026 covers Q1 to Q3).
 2. **Slow areas catch up.** The slowest 20% of areas grew by a median of 50% the next year, while the fastest 20%
-   fell by 7% (Spearman −0.39, p < 0.001, 25,387 area-years).
+   fell by 7% (Spearman −0.39, p < 0.001).
 3. **The city-versus-distant gap is widening again.** The near-Colombo versus 150+ km speed ratio fell from 1.30 in
-   2019 to 1.07 in 2021, then rose to 1.40 in 2026. Distance from Colombo is linked to lower speed in every year
-   (p < 0.001).
-4. **Provinces differ strongly** (Kruskal-Wallis p = 2e-139). In 2025, Uva had the lowest median at 20 Mbps and
-   Northern the highest at 37 Mbps.
+   2019 to 1.07 in 2021, then rose to 1.40 in 2026 (p < 0.001 in every year).
+4. **Provinces differ strongly** (Kruskal-Wallis p = 2e-139). In 2025, Uva had the lowest median at 20 Mbps.
 
 ## Run it yourself
 Quick start (Linux or macOS, Python 3.11+):
 ```bash
 ./run.sh            # sets up .venv the first time, then opens the app at http://localhost:8501
-./run.sh train      # retrain the models and refresh the forecasts
+./run.sh train      # retrain the models and refresh the forecasts (locally)
 ./run.sh all        # full rebuild: download the data, build the dataset, train, forecast
-./run.sh help       # all commands
+KAGGLE_API_TOKEN=... ./kaggle/run_on_kaggle.sh   # train on Kaggle instead, then: ./run.sh forecast
 ```
 
 Or step by step:
 ```bash
-python3.14 -m venv .venv && source .venv/bin/activate   # or: uv venv --python 3.14
 pip install -r requirements.txt
-
-python src/collect_ookla.py       # Ookla tiles for Sri Lanka, 2019 Q1 onwards (range reads, ~1 GB transferred)
+python src/collect_ookla.py       # Ookla tiles for Sri Lanka, 2019 Q1 onwards (HTTP range reads)
 python src/collect_context.py     # boundaries, towns, elevation
-python src/build_panel.py         # areas, features, targets -> data/processed/
+python src/build_panel.py         # areas, time-series features, targets -> data/processed/
 python src/insights.py            # national patterns + figures
-python src/train.py               # tuning, backtest, test, significance -> models/, report/metrics.json
+python src/train.py               # tuning, backtest, test, significance, ablation -> models/, report/metrics.json
+python src/time_series.py         # ARIMA and ETS per area -> report/ts_metrics.json, app/data/
 python src/forecast.py            # next-year forecasts -> app/data/
 streamlit run app/streamlit_app.py
 ```
-The app only reads the precomputed files in `app/data/`, so deploying it needs only `app/requirements.txt`.
+The app needs only `app/requirements.txt`. It reads the precomputed forecasts and uses the saved models for live
+predictions.
 
 ## Repository layout
 ```
 src/collect_ookla.py     download Sri Lanka's Ookla tiles with HTTP range requests
 src/collect_context.py   districts/provinces (geoBoundaries), towns (GeoNames), elevation (OpenTopoData)
 src/geo.py               quadkeys, distances, region and nearest-town lookup
-src/build_panel.py       2.4 km areas, 43 model features, three next-year targets
-src/train.py             models, Optuna tuning, rolling backtest, held-out test, significance, confidence
+src/build_panel.py       2.4 km areas, 55 model features (incl. time-series windows), three next-year targets
+src/train.py             baselines, ensembles, stacking, Optuna tuning, backtest, test, significance, ablation
+src/predictor.py         shared prediction code (forecasts and the app's live predictions)
+src/time_series.py       ARIMA and ETS per area, evaluation and forecasts
 src/forecast.py          forecasts for the latest quarter, town summaries, app data
 src/insights.py          national patterns with statistical tests, report figures
 app/streamlit_app.py     the web app
-data/external/           boundaries, towns.csv, elevation.parquet
-data/processed/          labelled dataset (network_future_lk.parquet)
+kaggle/                  run the training on Kaggle
 models/                  saved models and feature list
-report/                  metrics.json, figures, report
+report/                  metrics, figures, report
 ```
 
 ## Data and credits
@@ -128,3 +169,4 @@ report/                  metrics.json, figures, report
 - Towns: [GeoNames](https://www.geonames.org), CC BY 4.0.
 - Boundaries: [geoBoundaries](https://www.geoboundaries.org), CC BY 4.0.
 - Elevation: SRTM 90 m via [OpenTopoData](https://www.opentopodata.org).
+- Libraries: scikit-learn, LightGBM, CatBoost, Optuna, statsmodels, pandas, Streamlit, Plotly.
