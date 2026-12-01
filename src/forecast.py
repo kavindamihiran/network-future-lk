@@ -17,14 +17,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import joblib
-import lightgbm as lgb
 import numpy as np
 import pandas as pd
-from catboost import CatBoostClassifier
 
 from build_panel import HORIZON, MIN_TESTS
 from geo import load_towns, quadkey_bounds
+from predictor import CAT, NUM, Predictor
 from train import NAMES, quarter_name
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,52 +30,21 @@ MODELS = ROOT / "models"
 APP = ROOT / "app" / "data"
 
 
-def frame(d: pd.DataFrame, feats: dict) -> pd.DataFrame:
-    X = d[feats["num"] + feats["cat"]].copy()
-    for c in feats["cat"]:
-        X[c] = pd.Categorical(X[c], categories=feats["levels"][c])
-    return X
-
-
-def band(p: np.ndarray, feats: dict) -> np.ndarray:
-    c = np.maximum(p, 1 - p)
-    return np.where(c >= feats["high"], "High", np.where(c >= feats["medium"], "Medium", "Low"))
-
-
 def main() -> None:
     APP.mkdir(parents=True, exist_ok=True)
-    feats = json.load(open(MODELS / "features.json"))
     metrics = json.load(open(ROOT / "report" / "metrics.json"))
     allq = pd.read_parquet(ROOT / "data" / "processed" / "areas_all.parquet")
     allq["log_tests"] = np.log1p(allq["tests"])
     T = int(allq["t"].max())
     now = allq[(allq["t"] == T) & (allq["tests"] >= MIN_TESTS)].copy().reset_index(drop=True)
-    X = frame(now, feats)
     print(f"latest quarter {quarter_name(T)}: {len(now)} areas with >= {MIN_TESTS} tests -> forecast for {quarter_name(T + HORIZON)}")
 
-    for key, kind in feats["deployed"].items():
-        p = {}
-        if kind in ("lgbm", "vote"):
-            p["lgbm"] = lgb.Booster(model_file=str(MODELS / f"{key}_lgbm.txt")).predict(X)
-        if kind in ("cb", "vote"):
-            m = CatBoostClassifier()
-            m.load_model(str(MODELS / f"{key}_catboost.cbm"))
-            p["cb"] = m.predict_proba(now[feats["num"] + feats["cat"]])[:, 1]
-        if kind in ("lr", "vote"):
-            p["lr"] = joblib.load(MODELS / f"{key}_lr.joblib").predict_proba(now[feats["num"] + feats["cat"]])[:, 1]
-        now[f"p_{key}"] = np.mean(list(p.values()), axis=0)
-        now[f"conf_{key}"] = band(now[f"p_{key}"].values, feats)
-
-    widen = {10: -feats["speed_margin"], 50: 0.0, 90: feats["speed_margin"]}  # conformal margin, log scale
-    for a in (10, 50, 90):
-        now[f"speed_q{a}"] = np.expm1(lgb.Booster(model_file=str(MODELS / f"speed_q{a}.txt")).predict(X) + widen[a])
-    # keep the range ordered and around the median
-    now["speed_q10"] = np.minimum(now["speed_q10"], now["speed_q50"])
-    now["speed_q90"] = np.maximum(now["speed_q90"], now["speed_q50"])
-
-    # "likely to get faster" only when the yes/no model and the speed estimate agree (the app says
-    # "about the same" when they disagree), so town counts match the area cards
-    now["likely_up"] = (now["p_speed_up"] >= .5) & (now["speed_q50"] > now["down_mbps"])
+    # the same Predictor class is used by the app's live input tab
+    pred = Predictor(MODELS).predict(now)
+    now = pd.concat([now, pred], axis=1)
+    # model features of every current area, so the app can rebuild an area's inputs for live predictions
+    now[["net_type", "quadkey", "town", "down_mbps", "up_mbps", "tests"] + [c for c in NUM + CAT if c not in ("tests",)]] \
+        .to_parquet(APP / "features_latest.parquet", index=False)
 
     b = np.array([quadkey_bounds(q) for q in now["quadkey"]])
     now["west"], now["south"], now["east"], now["north"] = b.T
@@ -114,20 +81,23 @@ def main() -> None:
 
     head = {}
     for key, m in metrics["questions"].items():
+        m = dict(m)
         dep = m["deployed_name"]
         high = next((c for c in m["confidence"] if c["band"] == "High"), None)
         head[key] = dict(title=m["title"], model=dep, accuracy=m["test"][dep]["accuracy"], auc=m["test"][dep]["auc"],
                          rule_accuracy=m["test"]["Simple rule"]["accuracy"], rule=m["rule"],
                          lr_accuracy=m["test"][NAMES["lr"]]["accuracy"], lr_auc=m["test"][NAMES["lr"]]["auc"],
-                         majority=m["test"]["majority"]["accuracy"], confidence=m["confidence"],
+                         majority=m["test"][NAMES["majority"]]["accuracy"], confidence=m["confidence"],
                          high_accuracy=high["accuracy"] if high else None, high_share=high["share"] if high else None,
                          p_vs_rule=m["significance"]["mcnemar_vs_rule_p"], top_features=m["top_features"],
                          priority=m.get("priority_precision"), bt_wins=m["significance"]["backtest_wins_vs_lr"],
                          bt_blocks=m["significance"]["backtest_blocks"], sign_p=m["significance"]["sign_test_vs_lr_p"],
-                         auc_gain_ci=m["significance"]["auc_gain_vs_lr_ci"])
+                         auc_gain_ci=m["significance"]["auc_gain_vs_lr_ci"], test=m["test"], ablation=m["ablation"],
+                         reliability=m["reliability"], backtest=m["backtest"], importance_by_group=m["importance_by_group"],
+                         stack_weights=m["stack_weights"], tuned=m["tuned"])
     meta = dict(latest=quarter_name(T), target=quarter_name(T + HORIZON), first=quarter_name(int(allq["t"].min())),
                 areas=len(areas), towns=int(areas["town"].nunique()), min_tests=MIN_TESTS,
-                questions=head, speed_range=metrics["speed_range"], data=metrics["data"])
+                questions=head, speed=metrics["speed_forecast"], data=metrics["data"])
     json.dump(meta, open(APP / "meta.json", "w"), indent=1, default=float)
     print(f"saved app/data: {len(areas)} areas, {areas['town'].nunique()} towns")
 
