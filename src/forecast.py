@@ -118,7 +118,9 @@ def main() -> None:
                          majority=m["test"]["majority"]["accuracy"], confidence=m["confidence"],
                          high_accuracy=high["accuracy"] if high else None, high_share=high["share"] if high else None,
                          p_vs_rule=m["significance"]["mcnemar_vs_rule_p"], top_features=m["top_features"],
-                         priority=m.get("priority_precision"))
+                         priority=m.get("priority_precision"), bt_wins=m["significance"]["backtest_wins_vs_lr"],
+                         bt_blocks=m["significance"]["backtest_blocks"], sign_p=m["significance"]["sign_test_vs_lr_p"],
+                         auc_gain_ci=m["significance"]["auc_gain_vs_lr_ci"])
     meta = dict(latest=quarter_name(T), target=quarter_name(T + HORIZON), first=quarter_name(int(allq["t"].min())),
                 areas=len(areas), towns=int(areas["town"].nunique()), min_tests=MIN_TESTS,
                 questions=head, speed_range=metrics["speed_range"], data=metrics["data"])

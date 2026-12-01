@@ -1,0 +1,318 @@
+{
+ "latest": "2026 Q3",
+ "target": "2027 Q3",
+ "first": "2019 Q1",
+ "areas": 2628,
+ "towns": 78,
+ "min_tests": 20,
+ "questions": {
+  "speed_up": {
+   "title": "Will download speed go up?",
+   "model": "Logistic Regression (baseline)",
+   "accuracy": 0.7489319750246467,
+   "auc": 0.7657076203702005,
+   "rule_accuracy": 0.6953664147223135,
+   "rule": "Always yes (speeds usually rise)",
+   "lr_accuracy": 0.7489319750246467,
+   "lr_auc": 0.7657076203702005,
+   "majority": 0.6953664147223135,
+   "confidence": [
+    {
+     "band": "High",
+     "share": 0.3917186986526454,
+     "accuracy": 0.8741610738255033,
+     "majority_in_band": 0.761744966442953,
+     "n": 1192
+    },
+    {
+     "band": "Medium",
+     "share": 0.3440683535984226,
+     "accuracy": 0.7191977077363897,
+     "majority_in_band": 0.6771728748806113,
+     "n": 1047
+    },
+    {
+     "band": "Low",
+     "share": 0.26421294774893195,
+     "accuracy": 0.6019900497512438,
+     "majority_in_band": 0.6206467661691543,
+     "n": 804
+    }
+   ],
+   "high_accuracy": 0.8741610738255033,
+   "high_share": 0.3917186986526454,
+   "p_vs_rule": 9.290968771629925e-09,
+   "top_features": [
+    {
+     "feature": "quarters_seen",
+     "mean_abs_shap": 0.39919742471026864
+    },
+    {
+     "feature": "gap_near12",
+     "mean_abs_shap": 0.336576527554744
+    },
+    {
+     "feature": "down_chg_1q",
+     "mean_abs_shap": 0.25212219590877105
+    },
+    {
+     "feature": "down_chg_1y",
+     "mean_abs_shap": 0.1767452655823559
+    },
+    {
+     "feature": "speed_rank",
+     "mean_abs_shap": 0.16409282441651624
+    },
+    {
+     "feature": "gap_near10",
+     "mean_abs_shap": 0.13570930692101282
+    },
+    {
+     "feature": "devices",
+     "mean_abs_shap": 0.1291823901499488
+    },
+    {
+     "feature": "log_down_lag2",
+     "mean_abs_shap": 0.11622610723117148
+    },
+    {
+     "feature": "gap_other_net",
+     "mean_abs_shap": 0.11376182404691833
+    },
+    {
+     "feature": "is_mobile",
+     "mean_abs_shap": 0.10750576023222248
+    }
+   ],
+   "priority": null,
+   "bt_wins": 0,
+   "bt_blocks": 5,
+   "sign_p": null,
+   "auc_gain_ci": [
+    0.0,
+    0.0
+   ]
+  },
+  "upload_ok": {
+   "title": "Will upload be 10 Mbps or more?",
+   "model": "Soft voting ensemble",
+   "accuracy": 0.7952678278015116,
+   "auc": 0.8692849232716343,
+   "rule_accuracy": 0.7574761748274729,
+   "rule": "Upload stays as it is now",
+   "lr_accuracy": 0.7900098586920802,
+   "lr_auc": 0.8529134671161249,
+   "majority": 0.6924088070982582,
+   "confidence": [
+    {
+     "band": "High",
+     "share": 0.5573447255997371,
+     "accuracy": 0.9257075471698113,
+     "majority_in_band": 0.777122641509434,
+     "n": 1696
+    },
+    {
+     "band": "Medium",
+     "share": 0.23693723299375616,
+     "accuracy": 0.6920943134535368,
+     "majority_in_band": 0.5936199722607489,
+     "n": 721
+    },
+    {
+     "band": "Low",
+     "share": 0.20571804140650674,
+     "accuracy": 0.560702875399361,
+     "majority_in_band": 0.5766773162939297,
+     "n": 626
+    }
+   ],
+   "high_accuracy": 0.9257075471698113,
+   "high_share": 0.5573447255997371,
+   "p_vs_rule": 2.4581361399941673e-08,
+   "top_features": [
+    {
+     "feature": "log_up",
+     "mean_abs_shap": 0.6107626791481228
+    },
+    {
+     "feature": "near12_log_down",
+     "mean_abs_shap": 0.41044502281286677
+    },
+    {
+     "feature": "is_mobile",
+     "mean_abs_shap": 0.3843657500503675
+    },
+    {
+     "feature": "devices",
+     "mean_abs_shap": 0.29687804014997327
+    },
+    {
+     "feature": "log_down_lag1",
+     "mean_abs_shap": 0.22026993708483117
+    },
+    {
+     "feature": "log_down_lag2",
+     "mean_abs_shap": 0.18072372970761097
+    },
+    {
+     "feature": "quarters_seen",
+     "mean_abs_shap": 0.12363612840111157
+    },
+    {
+     "feature": "log_up_lag4",
+     "mean_abs_shap": 0.12125285511941018
+    },
+    {
+     "feature": "district",
+     "mean_abs_shap": 0.10378209736335806
+    },
+    {
+     "feature": "log_down",
+     "mean_abs_shap": 0.058738643230841214
+    }
+   ],
+   "priority": null,
+   "bt_wins": 5,
+   "bt_blocks": 5,
+   "sign_p": 0.03125,
+   "auc_gain_ci": [
+    0.012134743178361097,
+    0.02074137412553417
+   ]
+  },
+  "slowest20": {
+   "title": "Will the area be in the slowest 20%?",
+   "model": "Soft voting ensemble",
+   "accuracy": 0.8442326651330924,
+   "auc": 0.863163205406005,
+   "rule_accuracy": 0.7390732829444627,
+   "rule": "Area stays as slow as it is now",
+   "lr_accuracy": 0.8383174498849819,
+   "lr_auc": 0.8581417399090523,
+   "majority": 0.8005257969109432,
+   "confidence": [
+    {
+     "band": "High",
+     "share": 0.6625041077883668,
+     "accuracy": 0.9389880952380952,
+     "majority_in_band": 0.9067460317460317,
+     "n": 2016
+    },
+    {
+     "band": "Medium",
+     "share": 0.1909300032862307,
+     "accuracy": 0.729776247848537,
+     "majority_in_band": 0.6351118760757315,
+     "n": 581
+    },
+    {
+     "band": "Low",
+     "share": 0.14656588892540257,
+     "accuracy": 0.5650224215246636,
+     "majority_in_band": 0.5358744394618834,
+     "n": 446
+    }
+   ],
+   "high_accuracy": 0.9389880952380952,
+   "high_share": 0.6625041077883668,
+   "p_vs_rule": 4.762731547490896e-38,
+   "top_features": [
+    {
+     "feature": "devices",
+     "mean_abs_shap": 0.28573237391173817
+    },
+    {
+     "feature": "speed_rank",
+     "mean_abs_shap": 0.25661644112884596
+    },
+    {
+     "feature": "gap_national",
+     "mean_abs_shap": 0.21502555561003078
+    },
+    {
+     "feature": "log_down_lag2",
+     "mean_abs_shap": 0.17657410971139503
+    },
+    {
+     "feature": "log_down_lag1",
+     "mean_abs_shap": 0.1539754486138009
+    },
+    {
+     "feature": "district",
+     "mean_abs_shap": 0.15246713596779737
+    },
+    {
+     "feature": "log_up",
+     "mean_abs_shap": 0.1370904957936585
+    },
+    {
+     "feature": "log_up_lag4",
+     "mean_abs_shap": 0.1298915703112409
+    },
+    {
+     "feature": "log_tests",
+     "mean_abs_shap": 0.1254460721249929
+    },
+    {
+     "feature": "elevation_m",
+     "mean_abs_shap": 0.091696514552433
+    }
+   ],
+   "priority": {
+    "100": {
+     "model": 0.87,
+     "rule": 0.75,
+     "random": 0.19947420308905686
+    },
+    "300": {
+     "model": 0.73,
+     "rule": 0.63,
+     "random": 0.19947420308905686
+    },
+    "600": {
+     "model": 0.5783333333333334,
+     "rule": 0.5133333333333333,
+     "random": 0.19947420308905686
+    }
+   },
+   "bt_wins": 5,
+   "bt_blocks": 5,
+   "sign_p": 0.03125,
+   "auc_gain_ci": [
+    0.0016732272445255409,
+    0.00855625609173509
+   ]
+  }
+ },
+ "speed_range": {
+  "model": {
+   "mae_mbps": 22.238129070661802,
+   "within_25pct": 0.385803483404535,
+   "within_50pct": 0.6943805455142951
+  },
+  "same_as_now": {
+   "mae_mbps": 26.188223033702762,
+   "within_25pct": 0.31317778508051264,
+   "within_50pct": 0.5852776864935918
+  },
+  "now_plus_typical_growth": {
+   "mae_mbps": 26.06021396617581,
+   "within_25pct": 0.3348669076569175,
+   "within_50pct": 0.6020374630299047
+  },
+  "range_coverage": 0.811698981268485,
+  "conformal_margin_log": 0.29673930913726926,
+  "range_median_width_ratio": 5.0041108251460535
+ },
+ "data": {
+  "rows": 25387,
+  "train_rows": 18358,
+  "test_rows": 3043,
+  "features": 43,
+  "train_until": "2024 Q2",
+  "test_quarters": [
+   "2025 Q2",
+   "2025 Q3"
+  ]
+ }
+}
