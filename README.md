@@ -26,12 +26,16 @@ has a confidence level that was checked against what really happened.
 |---|---|---|---|---|
 | Will download speed go up? | Households, students | Logistic Regression | 74.9% (always "yes": 69.5%) | 87.4% (39% of areas) |
 | Will upload be 10 Mbps or more (enough for video calls and working from home)? | Remote workers, businesses | Soft voting ensemble | 79.5% (no change: 75.7%) | 92.6% (56% of areas) |
-| Will the area be among Sri Lanka's slowest 20%? | Internet providers, TRCSL | Soft voting ensemble | 84.4% (no change: 73.9%) | 93.9% (66% of areas) |
+| Will the area be among Sri Lanka's slowest 20%? | Internet providers, TRCSL | Soft voting ensemble | used as a ranked priority list: 87% of its top 100 areas were right (ranking by today's speed: 75%, random: 20%); ROC-AUC 0.863 | see note below |
+
+Note on the slowest-20% question: only 1 area in 5 is a "yes", so plain accuracy flatters it (84.4% versus 80.1% for
+always answering "no"). At the 50% cut-off its balanced accuracy (0.69) is no better than the simple rule's (0.72);
+its real strength is ranking, so the app uses it as a priority list.
 
 Each answer also comes with a rough speed figure: "about X Mbps, likely A to B". The range is calibrated to contain
 the real speed about 80% of the time (81% in testing).
 
-The map shows **towns as points**, with 79 GeoNames towns. Pick a town and its areas light up as squares, each with
+The map shows **towns as points**: 79 GeoNames towns, 78 of which have at least one forecast area. Pick a town and its areas light up as squares, each with
 its own report card. A **priority list** ranks the areas most likely to stay among the slowest 20%. Of its top 100
 areas in testing:
 - 87% really ended up among the slowest 20%;
@@ -55,7 +59,8 @@ Everything was tested by time, so that nothing from the future leaked into train
   - Soft voting ensemble (Logistic Regression + LightGBM + CatBoost).
   - The deployed model for each question is the one with the best mean backtest ROC-AUC.
 - **Significance.**
-  - **Against the simple rule:** every deployed model beats it (McNemar test: p = 9e-9, 2e-8 and 5e-38).
+  - **Against the simple rule:** every deployed model is more accurate (McNemar test: p = 9e-9, 2e-8 and 5e-38).
+    For the slowest-20% question this holds for plain accuracy only, not balanced accuracy (see the note above).
   - **Ensemble against Logistic Regression:** for upload and slowest 20%, the ensemble beat it in 5 of 5 backtest
     periods (sign test p = 0.031). The ROC-AUC gain's 95% cluster-bootstrap confidence intervals exclude zero:
     [+0.012, +0.021] and [+0.002, +0.009].
