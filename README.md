@@ -82,6 +82,15 @@ Each pattern below comes with a statistical test, computed by `src/insights.py`:
    Northern the highest at 37 Mbps.
 
 ## Run it yourself
+Quick start (Linux or macOS, Python 3.11+):
+```bash
+./run.sh            # sets up .venv the first time, then opens the app at http://localhost:8501
+./run.sh train      # retrain the models and refresh the forecasts
+./run.sh all        # full rebuild: download the data, build the dataset, train, forecast
+./run.sh help       # all commands
+```
+
+Or step by step:
 ```bash
 python3.14 -m venv .venv && source .venv/bin/activate   # or: uv venv --python 3.14
 pip install -r requirements.txt
