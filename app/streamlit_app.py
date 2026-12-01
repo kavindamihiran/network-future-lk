@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +16,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 DATA = Path(__file__).parent / "data"
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from predictor import Predictor, defaults_from_row, features_from_inputs  # noqa: E402  (shared with src/forecast.py)
 SL_BOUNDS = dict(west=77.5, east=84.0, south=4.5, north=11.0)
 SL_CENTER, SL_ZOOM = dict(lat=7.85, lon=80.7), 6.35
 GOOD, MID, BAD, GREY = "#15803d", "#d97706", "#b91c1c", "#94a3b8"
@@ -155,7 +159,7 @@ st.markdown(f'<div class="nf-head">{icon("logo", "#0f766e", 34)}<h1>Network Futu
             f'<b>{meta["target"]}</b>, made from public speed-test data up to {meta["latest"]} '
             f'({meta["areas"]:,} areas of about 2.4 km, grouped by {meta["towns"]} towns).</p>', unsafe_allow_html=True)
 
-tab_map, tab_list, tab_ins, tab_how = st.tabs(["Town map", "Priority list", "Insights", "How it works"])
+tab_map, tab_try, tab_list, tab_ins, tab_how = st.tabs(["Town map", "Try it yourself", "Priority list", "Insights", "How it works"])
 
 # ------------------------------------------------------------------ tab 1: town map
 with tab_map:
@@ -374,54 +378,194 @@ with tab_ins:
     b2.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
     b2.caption(f"Kruskal-Wallis test across provinces: p = {pv['p']:.1e}. The differences are far too large to be chance.")
 
-# ------------------------------------------------------------------ tab 4: how it works
+# ------------------------------------------------------------------ tab 2: try it yourself (live model predictions)
+@st.cache_resource
+def get_predictor() -> Predictor:
+    return Predictor(ROOT / "models")
+
+
+@st.cache_data
+def load_features() -> pd.DataFrame:
+    return pd.read_parquet(DATA / "features_latest.parquet")
+
+
+INPUT_LABELS = {
+    "down_now": "Download now (Mbps)", "down_3m": "Download 3 months ago", "down_6m": "Download 6 months ago",
+    "down_1y": "Download 1 year ago", "up_now": "Upload now (Mbps)", "up_1y": "Upload 1 year ago",
+    "latency_now": "Latency now (ms)", "tests_now": "Speed tests this quarter",
+}
+ANSWER = {
+    "speed_up": ("Speed likely to go up", "Speed may not go up", True),
+    "upload_ok": ("Upload good for video calls and work from home", "Upload likely below 10 Mbps", True),
+    "slowest20": ("At risk: likely among the slowest 20%", "Not likely among the slowest 20%", False),
+}
+
+
+def answer_html(k: str, p: float, conf: str, q50: float, down_now: float, before: float | None = None) -> str:
+    yes_txt, no_txt, good_high = ANSWER[k]
+    yes = p >= .5
+    good = yes if good_high else not yes
+    txt, mark = (yes_txt if yes else no_txt), icon("check" if good else "cross", GOOD if good else BAD, 20)
+    if k == "speed_up" and yes != (q50 > down_now):
+        txt, mark = "Speed likely to stay about the same", icon("info", MID, 20)
+    was = f" (was {before:.0%})" if before is not None and abs(before - p) >= 0.005 else ""
+    lab = "chance of going up" if k == "speed_up" else "chance"
+    return f'<div class="nf-row">{mark}<div class="nf-q">{txt}<small>{lab} {p:.0%}{was}</small></div>{pill(conf, k)}</div>'
+
+
+with tab_try:
+    st.markdown(f'<div class="nf-card"><h3>{icon("speed", "#0f766e")} Predict next year for your own numbers</h3>'
+                f'<p class="nf-muted">Pick a network and a town. The boxes start with the real {meta["latest"]} values of the area '
+                f'nearest that town\'s centre. Change any number (for example, your own speed-test results) and the trained models '
+                f'predict {meta["target"]} live. The models also use the area\'s neighbourhood, the national trend and its location, '
+                f'which stay fixed here.</p></div>', unsafe_allow_html=True)
+    feat = load_features()
+    c1, c2 = st.columns([1, 2])
+    tnet = c1.radio("Network ", ["mobile", "fixed"], format_func=NET_LABEL.get, horizontal=True, key="try_net")
+    fnet = feat[feat["net_type"] == tnet]
+    town_list = sorted(fnet["town"].unique())
+    ttown = c2.selectbox("Nearest town ", town_list, index=town_list.index("Colombo") if "Colombo" in town_list else 0, key="try_town")
+    tc = towns[(towns["net_type"] == "all") & (towns["town"] == ttown)].iloc[0]
+    cand = fnet[fnet["town"] == ttown]
+    tpl = cand.iloc[int(np.argmin(np.hypot(cand["lat"] - tc["lat"], cand["lon"] - tc["lon"])))]
+    base = defaults_from_row(tpl)
+
+    inputs = {}
+    cols = st.columns(4)
+    for i, (k, lab) in enumerate(INPUT_LABELS.items()):
+        known = np.isfinite(base[k])
+        start = base[k] if known else base["down_now" if k.startswith("down") else "up_now" if k.startswith("up") else k]
+        val = cols[i % 4].number_input(lab, min_value=0.1, max_value=2000.0, value=float(round(start, 1)), step=1.0,
+                                       format="%.1f", key=f"in_{k}_{tnet}_{ttown}",
+                                       help=None if known else "No data for this quarter in the starting area")
+        # keep "unchanged" exactly equal to the stored value so the prediction matches the map
+        inputs[k] = base[k] if (known and abs(val - round(base[k], 1)) < 1e-9) else (None if (not known and abs(val - round(start, 1)) < 1e-9) else val)
+
+    P = get_predictor()
+    ref = fnet["down_mbps"].values
+    r = P.predict(features_from_inputs(tpl, inputs, ref)).iloc[0]
+    r0 = areas[(areas["net_type"] == tnet) & (areas["quadkey"] == tpl["quadkey"])].iloc[0]
+    down_now = inputs["down_now"] if inputs["down_now"] is not None else base["down_now"]
+    lines = "".join(answer_html(k, float(r[f"p_{k}"]), r[f"conf_{k}"], float(r["speed_q50"]), down_now, float(r0[f"p_{k}"]))
+                    for k in ("speed_up", "upload_ok", "slowest20"))
+    st.markdown(f"""<div class="nf-card"><h3>{icon("pin", "#0f766e")} Prediction for {meta["target"]}: {NET_LABEL[tnet].lower()} near {ttown}</h3>
+<div style="display:flex;gap:28px;margin:6px 0">
+<div><span class="nf-muted">Download now</span><div class="nf-big">{down_now:.0f} Mbps</div></div>
+<div><span class="nf-muted">Next year</span><div class="nf-big" style="color:#0f766e">about {r["speed_q50"]:.0f} Mbps</div>
+<span class="nf-muted">likely {r["speed_q10"]:.0f} to {r["speed_q90"]:.0f} Mbps (was about {r0["speed_q50"]:.0f})</span></div></div>
+<p class="nf-muted" style="margin:2px 0 6px 0">Good for: {use_for(r["speed_q50"])}</p>{lines}
+<p class="nf-muted" style="margin-top:8px">Models: {", ".join(f"{Q[k]['model']} ({Q[k]['title'].lower()[:-1]})" for k in Q)}.
+"was" shows the forecast for the starting values.</p></div>""", unsafe_allow_html=True)
+
+# ------------------------------------------------------------------ tab 5: how it works
 with tab_how:
     st.markdown(f"""<div class="nf-card"><h3>{icon("info", "#0f766e")} What the app does</h3>
 <p>Sri Lanka is split into small squares of about 2.4 km. For each square with at least {meta["min_tests"]} speed tests in {meta["latest"]},
-one model trained on all of Sri Lanka answers three questions about {meta["target"]}. Each answer has a confidence level that was checked
-against real outcomes, like a weather forecast: "High confidence" means the model was right that often in testing.</p></div>""",
-                unsafe_allow_html=True)
+models trained on all of Sri Lanka answer three questions about {meta["target"]}, one year ahead. Only classical machine learning is used
+(linear models, decision trees and tree ensembles); no neural networks. Each answer has a confidence level that was checked against real
+outcomes, like a weather forecast.</p>
+<p class="nf-muted"><b>Honest test:</b> models trained on data up to {meta['data']['train_until']}, then checked on forecasts made in
+{meta['data']['test_quarters'][0]} and {meta['data']['test_quarters'][1]} against what really happened one year later
+({meta['data']['test_rows']:,} area forecasts never seen in training). Before that, a rolling backtest over
+{len(meta['data']['backtest_blocks'])} periods ({meta['data']['backtest_blocks'][0]} to {meta['data']['backtest_blocks'][-1]}) with a 4-quarter gap
+between training labels and the evaluated period.</p></div>""", unsafe_allow_html=True)
+
+    hq = st.radio("Show results for", list(Q), format_func=lambda k: Q[k]["title"], horizontal=True, key="how_q")
+    q = Q[hq]
+    order = ["Always the common answer", "Simple rule", "Logistic Regression (baseline)", "Decision Tree (baseline)",
+             "Random Forest", "LightGBM", "CatBoost", "Soft voting ensemble", "Stacking ensemble"]
     rows = []
-    for k, q in Q.items():
-        hi = next((c for c in q["confidence"] if c["band"] == "High"), {})
-        rows.append({"Question": q["title"], "Model used": q["model"], "Accuracy": f"{q['accuracy']:.1%}",
-                     "Simple rule": f"{q['rule_accuracy']:.1%}", "Logistic Regression": f"{q['lr_accuracy']:.1%}",
-                     "Always the common answer": f"{q['majority']:.1%}", "ROC-AUC": f"{q['auc']:.3f}",
-                     "High-confidence share": f"{hi.get('share', 0):.0%}", "Right when High": f"{hi.get('accuracy', 0):.1%}"})
-    st.markdown(f"**Honest test**: models trained on data up to {meta['data']['train_until']}, then checked on forecasts made in "
-                f"{meta['data']['test_quarters'][0]} and {meta['data']['test_quarters'][1]} against what really happened one year later "
-                f"({meta['data']['test_rows']:,} area forecasts the models never saw).")
-    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-    notes = []
-    for k, q in Q.items():
-        if q["model"].startswith("Logistic"):
-            notes.append(f"<li><b>{q['title']}</b> The tuned LightGBM, CatBoost and ensemble were no better than Logistic Regression in the "
-                         f"rolling backtest, so the simpler model is used.</li>")
-        else:
-            notes.append(f"<li><b>{q['title']}</b> The {q['model'].lower()} beat Logistic Regression in {q['bt_wins']} of {q['bt_blocks']} "
-                         f"backtest periods (sign test p = {q['sign_p']:.3f}); ROC-AUC {q['auc']:.3f} vs {q['lr_auc']:.3f}, gain 95% CI "
-                         f"[{q['auc_gain_ci'][0]:+.3f}, {q['auc_gain_ci'][1]:+.3f}].</li>")
-    st.markdown(f'<div class="nf-card"><h3>Complex models vs the baseline</h3><ul style="margin:0">{"".join(notes)}</ul></div>',
-                unsafe_allow_html=True)
+    for name in order:
+        v = q["test"].get(name, {})
+        rows.append({"Model": name + ("  (deployed)" if name == q["model"] else ""),
+                     "Type": "baseline" if name in order[:4] else "complex",
+                     "Accuracy": v.get("accuracy"), "Balanced accuracy": v.get("balanced_accuracy"), "F1": v.get("f1"),
+                     "ROC-AUC": v.get("auc"), "Brier (lower is better)": v.get("brier")})
+    a1, a2 = st.columns([1.25, 1])
+    a1.markdown("**1. Models compared on the held-out test**")
+    a1.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch",
+                 column_config={c: st.column_config.NumberColumn(format="%.3f") for c in
+                                ["Accuracy", "Balanced accuracy", "F1", "ROC-AUC", "Brier (lower is better)"]})
+    a1.caption(f"Simple rule: {q['rule']}. The deployed model is the complex model with the best mean ROC-AUC in the rolling backtest; "
+               f"Logistic Regression and the Decision Tree are baselines only.")
+    bt = pd.DataFrame(q["backtest"])
+    f = go.Figure()
+    for k_, nm, col in (("lr", "Logistic Regression", GREY), ("dt", "Decision Tree", "#cbd5e1"), ("rf", "Random Forest", "#a78bfa"),
+                        ("lgbm", "LightGBM", "#2563eb"), ("cb", "CatBoost", "#f59e0b"), ("stack", "Stacking", "#0f766e")):
+        f.add_trace(go.Scatter(x=bt["start"], y=bt[k_], name=nm, mode="lines+markers", line=dict(color=col, width=3 if k_ == "stack" else 1.5)))
+    f.update_layout(title="2. Rolling backtest: ROC-AUC in each period", height=330, margin=dict(l=0, r=0, t=40, b=0),
+                    plot_bgcolor="white", yaxis=dict(gridcolor=LINE), legend=dict(orientation="h", y=-0.25))
+    a2.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
+    a2.caption(f"Deployed model beat Logistic Regression in {q['bt_wins']} of {q['bt_blocks']} periods (sign test p = {q['sign_p']:.3f}); "
+               f"test ROC-AUC gain 95% CI [{q['auc_gain_ci'][0]:+.3f}, {q['auc_gain_ci'][1]:+.3f}] (bootstrap over areas).")
+
+    b1, b2 = st.columns(2)
+    ab = pd.DataFrame(q["ablation"])
+    f = go.Figure(go.Bar(x=ab["auc"], y=ab["config"], orientation="h", marker_color=["#94a3b8", "#0f766e", "#0f766e", "#0f766e", "#b91c1c"],
+                         text=[f"{v:.3f}" for v in ab["auc"]], textposition="outside"))
+    f.update_layout(title="3. What the time-series features add (test ROC-AUC, LightGBM)", height=320, margin=dict(l=0, r=0, t=40, b=0),
+                    plot_bgcolor="white", xaxis=dict(range=[min(ab["auc"]) - 0.05, max(ab["auc"]) + 0.03], gridcolor=LINE),
+                    yaxis=dict(autorange="reversed"))
+    b1.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
+    snap, hist_ = ab.iloc[0]["auc"], ab.iloc[1]["auc"]
+    b1.caption(f"Adding each area's own history (lags, changes, rolling mean and volatility, trend slope, EWM) lifts ROC-AUC from "
+               f"{snap:.3f} to {hist_:.3f}. Removing only the history (red bar) costs the most of any group.")
+    rel = pd.DataFrame(q["reliability"])
+    f = go.Figure()
+    f.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", line=dict(color=GREY, dash="dot"), name="perfectly calibrated"))
+    f.add_trace(go.Scatter(x=rel["mean_forecast"], y=rel["observed"], mode="lines+markers", line=dict(color="#0f766e"),
+                           marker=dict(size=6 + 14 * np.sqrt(rel["n"] / rel["n"].max())), name=q["model"]))
+    f.update_layout(title="4. Calibration: forecast chance vs what happened", height=320, margin=dict(l=0, r=0, t=40, b=0),
+                    plot_bgcolor="white", xaxis=dict(title="forecast chance", range=[0, 1], gridcolor=LINE),
+                    yaxis=dict(title="share that really happened", range=[0, 1], gridcolor=LINE), legend=dict(orientation="h", y=-0.3))
+    b2.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
+    b2.caption(f"Points near the diagonal mean a forecast of 70% really happens about 70% of the time, which is what makes the "
+               f"confidence badges meaningful. Brier score {q['test'][q['model']]['brier']:.3f}.")
+
     cc = st.columns(3)
-    for col, (k, q) in zip(cc, Q.items()):
-        cf = pd.DataFrame(q["confidence"])
+    for col, (k, qq) in zip(cc, Q.items()):
+        cf = pd.DataFrame(qq["confidence"])
         f = go.Figure()
         f.add_trace(go.Bar(x=cf["band"], y=cf["accuracy"], name="model right", marker_color="#0f766e",
                            text=[f"{v:.0%}" for v in cf["accuracy"]], textposition="outside"))
         f.add_trace(go.Bar(x=cf["band"], y=cf["majority_in_band"], name="always common answer", marker_color=LINE))
-        f.update_layout(title=q["title"], height=300, margin=dict(l=0, r=0, t=40, b=0), barmode="group", plot_bgcolor="white",
-                        yaxis=dict(range=[0, 1.1], tickformat=".0%", gridcolor=LINE), legend=dict(orientation="h", y=-0.2))
+        f.update_layout(title=qq["title"], height=280, margin=dict(l=0, r=0, t=40, b=0), barmode="group", plot_bgcolor="white",
+                        yaxis=dict(range=[0, 1.1], tickformat=".0%", gridcolor=LINE), legend=dict(orientation="h", y=-0.25))
         col.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
-        col.caption(f"Share of areas: " + ", ".join(f"{r.band} {r.share:.0%}" for r in cf.itertuples()) +
-                    f". Better than the simple rule ({q['rule']}): McNemar p = {q['p_vs_rule']:.1g}.")
-    sr = meta["speed_range"]
-    st.markdown(f"""<div class="nf-card"><h3>{icon("speed", "#0f766e")} The "about X Mbps" figure</h3>
-<p>A quantile LightGBM model gives a middle estimate and a range. The range is widened with conformal calibration so that
-the real speed fell inside it for <b>{sr["range_coverage"]:.0%}</b> of test areas. Exact speed is hard to forecast: the middle estimate was within
-25% of the real speed for {sr["model"]["within_25pct"]:.0%} of areas (assuming no change: {sr["same_as_now"]["within_25pct"]:.0%}), so the app
-shows it as a rough figure with a range, not as a promise.</p></div>
+        col.caption("Share of areas: " + ", ".join(f"{r_.band} {r_.share:.0%}" for r_ in cf.itertuples()) +
+                    f". More accurate than the simple rule: McNemar p = {qq['p_vs_rule']:.1g}.")
+
+    sp = meta["speed"]
+    comp = pd.DataFrame(sp["comparison"]).rename(columns={"method": "Method", "mae_mbps": "Mean error (Mbps)",
+                                                          "median_ape": "Median % error", "within_25pct": "Within 25%",
+                                                          "within_50pct": "Within 50%", "n": "Areas"})
+    st.markdown(f"**5. The \"about X Mbps\" figure: one global model vs classical time-series forecasting per area**")
+    d1, d2 = st.columns([1.3, 1])
+    d1.dataframe(comp, hide_index=True, width="stretch",
+                 column_config={"Mean error (Mbps)": st.column_config.NumberColumn(format="%.1f"),
+                                "Median % error": st.column_config.NumberColumn(format="%.2f"),
+                                "Within 25%": st.column_config.NumberColumn(format="%.3f"),
+                                "Within 50%": st.column_config.NumberColumn(format="%.3f")})
+    d2.markdown(f"""<div class="nf-card"><p class="nf-muted" style="margin:0">Each area has only about 30 quarters of noisy history,
+which is too short for a reliable model per area (the damped Holt model, fitted to each area separately, does worse than assuming no change).
+One LightGBM model learns across all {meta['data']['rows']:,} area-years at once and also sees the neighbourhood and national trend.
+Its mean error is {abs(sp['mae_diff_vs_best_classical']):.1f} Mbps lower than the best classical method ({sp['best_classical'].lower()}),
+95% CI [{sp['mae_diff_ci'][0]:.1f}, {sp['mae_diff_ci'][1]:.1f}]. The 10-90% range is widened by conformal calibration and contained the real
+speed for <b>{sp['range_coverage']:.0%}</b> of test areas.</p></div>""", unsafe_allow_html=True)
+
+    tl = q["tuned"]
+    st.markdown(f"""<div class="nf-card"><h3>Why these models, and how they were tuned</h3><ul style="margin:0">
+<li><b>LightGBM and CatBoost</b> (gradient-boosted trees) handle missing history, non-linear effects and interactions such as
+"slow area next to a fast neighbourhood" without manual scaling. CatBoost handles district and province as categories directly.</li>
+<li><b>Stacking</b>: a meta Logistic Regression combines Logistic Regression, LightGBM and CatBoost. It is trained on walk-forward
+out-of-fold predictions only, so it never learns from forecasts that saw the future. Learned weights
+(log-odds): {", ".join(f"{k} {v:+.2f}" for k, v in q["stack_weights"].items())}.</li>
+<li><b>Tuning</b>: Optuna (TPE search), {tl['lgbm_trials']} trials for LightGBM and {tl['cb_trials']} for CatBoost, scored by mean ROC-AUC on two
+time-ordered validation periods (never on the test). Best LightGBM: {tl['lgbm'].get('num_leaves')} leaves, learning rate
+{tl['lgbm'].get('learning_rate', 0):.3f}, {tl['lgbm'].get('n_estimators')} trees. Best CatBoost: depth {tl['catboost'].get('depth')},
+{tl['catboost'].get('iterations')} iterations.</li></ul></div>
 <div class="nf-card"><h3>{icon("info", MUTED)} Limits</h3>
 <p class="nf-muted">Ookla data comes from people who chose to run speed tests, so busy areas are measured better than quiet ones.
 Areas with fewer than {meta["min_tests"]} tests are left out. Forecasts describe typical speed in a 2.4 km square, not one home or one
-provider. Data: Ookla Open Data (CC BY-NC-SA 4.0), GeoNames towns, geoBoundaries districts.</p></div>""", unsafe_allow_html=True)
+provider. For "slowest 20%", only 1 area in 5 is a yes, so plain accuracy flatters it; its strength is ranking (priority list).
+Data: Ookla Open Data (CC BY-NC-SA 4.0), GeoNames towns, geoBoundaries districts.</p></div>""", unsafe_allow_html=True)
