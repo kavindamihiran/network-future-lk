@@ -17,3 +17,4 @@ data/kaggle/
 # submission bundles
 *.zip
 Assessment_Guidelines.pdf
+data/processed/network_future_lk.csv
