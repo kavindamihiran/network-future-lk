@@ -84,7 +84,7 @@ def main() -> None:
         m = dict(m)
         dep = m["deployed_name"]
         high = next((c for c in m["confidence"] if c["band"] == "High"), None)
-        head[key] = dict(title=m["title"], model=dep, accuracy=m["test"][dep]["accuracy"], auc=m["test"][dep]["auc"],
+        head[key] = dict(title=m["title"], model=dep, deployed=m["deployed"], accuracy=m["test"][dep]["accuracy"], auc=m["test"][dep]["auc"],
                          rule_accuracy=m["test"]["Simple rule"]["accuracy"], rule=m["rule"],
                          lr_accuracy=m["test"][NAMES["lr"]]["accuracy"], lr_auc=m["test"][NAMES["lr"]]["auc"],
                          majority=m["test"][NAMES["majority"]]["accuracy"], confidence=m["confidence"],
