@@ -5263,7 +5263,7 @@ parameters:
 [num_iterations: 250]
 [learning_rate: 0.0106689]
 [num_leaves: 41]
-[num_threads: 4]
+[num_threads: 2]
 [seed: 42]
 [deterministic: 0]
 [force_col_wise: 0]
