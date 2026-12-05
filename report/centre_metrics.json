@@ -6,8 +6,8 @@
  "questions": {
   "speed_up": {
    "Deployed model (trained on all areas)": {
-    "accuracy": 0.7945205479452054,
-    "auc": 0.7938308457711444
+    "accuracy": 0.797945205479452,
+    "auc": 0.8034494195688225
    },
    "Logistic Regression (baseline) (centres only)": {
     "accuracy": 0.7602739726027398,
@@ -50,8 +50,8 @@
   },
   "slowest20": {
    "Deployed model (trained on all areas)": {
-    "accuracy": 0.952054794520548,
-    "auc": 0.8779438405797101
+    "accuracy": 0.9486301369863014,
+    "auc": 0.8765851449275364
    },
    "Logistic Regression (baseline) (centres only)": {
     "accuracy": 0.9383561643835616,
