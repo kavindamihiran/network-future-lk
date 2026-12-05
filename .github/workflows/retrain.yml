@@ -3,6 +3,7 @@ name: Retrain on new Kaggle data
 # On the 1st of every month, check the Kaggle dataset. If it changed, retrain, make the next-year forecast,
 # and open a pull request with the new models and app data, then merge it, which redeploys the Streamlit app.
 # No manual step: the pull request is only a record of each update.
+# GitHub switches off schedules after 60 days without repo activity; the last step switches it back on every run.
 # Run it by hand from the Actions tab; tick "force" to retrain even when the data did not change.
 on:
   schedule:
@@ -15,6 +16,7 @@ on:
         default: false
 
 permissions:
+  actions: write   # to keep the schedule switched on
   contents: write
   pull-requests: write
 
@@ -66,3 +68,9 @@ jobs:
             sleep 10
           done
           echo "Could not merge the pull request"; exit 1
+
+      - name: Keep the monthly schedule switched on
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable retrain.yml --repo "$GITHUB_REPOSITORY"
