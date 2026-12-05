@@ -4,7 +4,7 @@
 #   ./run.sh            start the app (sets up the Python environment the first time)
 #   ./run.sh setup      create .venv and install everything in requirements.txt
 #   ./run.sh forecast   refresh the app's forecasts from the saved models, then start the app
-#   ./run.sh train      insights + training + forecasts (needs data/processed/)
+#   ./run.sh train      insights + training + time series + forecasts (needs data/processed/)
 #   ./run.sh all        full rebuild: download data, build the dataset, train, forecast
 #   ./run.sh help       show this list
 #
@@ -79,6 +79,7 @@ case "${1:-app}" in
         step insights.py
         step train.py
         step town_centres.py
+        step time_series.py
         step forecast.py
         say "Done. Start the app with ./run.sh"
         ;;
@@ -90,6 +91,7 @@ case "${1:-app}" in
         step insights.py
         step train.py
         step town_centres.py
+        step time_series.py
         step forecast.py
         say "Done. Start the app with ./run.sh"
         ;;
