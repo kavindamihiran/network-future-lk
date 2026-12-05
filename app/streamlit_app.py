@@ -289,9 +289,143 @@ st.markdown(f'<div class="nf-head">{icon("logo", "#0f766e", 34)}<h1>Network Futu
 
 AREA_AVG_NOTE = "Average of all speed tests here, every provider and plan; your own plan's limit still applies."
 
-tab_map, tab_try, tab_list, tab_ins, tab_how = st.tabs(["Map", "Try it yourself", "Priority list", "Insights", "How it works"])
+tab_home, tab_map, tab_try, tab_list, tab_ins, tab_how = st.tabs(
+    ["Overview", "Map", "Try it yourself", "Priority list", "Insights", "How it works"])
 
-# ------------------------------------------------------------------ tab 1: town map
+# ------------------------------------------------------------------ tab 1: overview (first-time visitors land here)
+with tab_home:
+    n_towns = towns["town"].nunique()
+    tm = towns[towns["net_type"] == "mobile"]
+    TEAL, TEAL_BG = "#0f766e", "#ccfbf1"
+
+    def bubble(name: str, bg: str = TEAL_BG, fg: str = TEAL, size: int = 40) -> str:
+        """An icon in a round coloured badge."""
+        return (f'<span style="display:inline-flex;width:{size}px;height:{size}px;border-radius:50%;background:{bg};'
+                f'align-items:center;justify-content:center;flex:none">{icon(name, fg, size // 2)}</span>')
+
+    # --- hero: welcome + how it works in 3 steps (left), preview map (right)
+    h1, h2 = st.columns([1.25, 1], gap="medium")
+    steps_ = [("speed", "Speed tests", f"Public Ookla tests from 2019 to {meta['latest']}"),
+              ("logo", "Models learn", "Machine learning finds how towns' speeds change"),
+              ("check", "Forecast", f"Each town's outlook for {meta['target']}, with a tested confidence")]
+    arrow = f'<span style="color:{MUTED};font-size:1.4rem;align-self:center">&rarr;</span>'
+    strip = arrow.join(f'<div style="flex:1;text-align:center">{bubble(ic, size=48)}<div style="font-weight:700;color:{INK};'
+                       f'margin-top:6px">{t}</div><div class="nf-muted" style="font-size:.8rem">{x}</div></div>'
+                       for ic, t, x in steps_)
+    h1.markdown(f'''<div class="nf-card" style="padding:22px 24px;background:linear-gradient(135deg,#f0fdfa 0%,#ffffff 60%)">
+<h3 style="font-size:1.45rem">{icon("logo", TEAL, 26)} Welcome to Network Future LK</h3>
+<p style="margin:8px 0 18px 0;color:{INK};font-size:1.02rem">What will your town's internet be like a year from now?
+This app forecasts <b>{meta["target"]}</b> for <b>{n_towns} towns</b> across Sri Lanka, on both mobile and fixed broadband.</p>
+<div style="display:flex;gap:8px">{strip}</div></div>''', unsafe_allow_html=True)
+    mf = go.Figure(go.Scattermap(
+        lat=tm["lat"], lon=tm["lon"], mode="markers",
+        marker=dict(size=8 + 14 * np.sqrt(tm["population"] / tm["population"].max()),
+                    color=[colour_for("speed_up", v) for v in tm["p_speed_up"]], colorscale=SCALE, cmin=0, cmax=1, opacity=0.9)))
+    mf.update_layout(map=dict(style="carto-positron", center=SL_CENTER, zoom=5.35), margin=dict(l=0, r=0, t=0, b=0), height=300,
+                     dragmode=False, hovermode=False)
+    with h2.container(border=True):
+        st.plotly_chart(mf, width="stretch", config=dict(displayModeBar=False, scrollZoom=False), key="home_map")
+        st.caption(f"Each dot is a town (mobile). **Green** = download likely faster in {meta['target']}, "
+                   f"**red** = unlikely. Open the **Map** tab to explore your town.")
+
+    # --- three questions
+    st.markdown("#### Three questions answered for every town")
+    q_text = {"speed_up": "Will download be faster next year? Also gives an \"about N Mbps\" figure and what that speed is good for.",
+              "upload_up": "Will upload (sending files, video calls, posting) be faster next year?",
+              "slowest20": f"Is the town likely to be among Sri Lanka's slowest 20% ({SLOWEST_MEANS})?"}
+    q_col = {"speed_up": ("#dcfce7", GOOD), "upload_up": ("#e0e7ff", "#4338ca"), "slowest20": ("#fee2e2", BAD)}
+    for col, (k, ui) in zip(st.columns(3), QUESTION_UI.items()):
+        col.markdown(f'<div class="nf-stat" style="height:100%;background:#fff;display:flex;gap:12px">{bubble(ui["icon"], *q_col[k])}'
+                     f'<div><b style="font-size:1rem">{ui["label"]}</b><div class="nf-muted" style="margin-top:4px">{q_text[k]}'
+                     f'</div></div></div>', unsafe_allow_html=True)
+
+    # --- at a glance: stat cards, then three small charts
+    st.markdown(f"#### At a glance: {meta['latest']} to {meta['target']}")
+    n_up = int(is_yes(tm, "speed_up").sum())
+    stats = [("pin", f"{len(tm)}", "towns with a mobile forecast"),
+             ("speed", f"{tm['down_mbps'].median():.0f} Mbps", f"typical town's mobile download now ({meta['latest']})"),
+             ("up", f"{tm['speed_q50'].median():.0f} Mbps", f"typical town's mobile download in {meta['target']}"),
+             ("check", f"{n_up} of {len(tm)}", "towns likely to get faster mobile download")]
+    for col, (ic, v, lab) in zip(st.columns(4), stats):
+        col.markdown(f'<div class="nf-stat" style="background:#fff;display:flex;gap:12px;align-items:center">{bubble(ic)}'
+                     f'<div><b>{v}</b><div class="nf-muted">{lab}</div></div></div>', unsafe_allow_html=True)
+
+    v1, v2 = st.columns(2, gap="medium")
+    with v1.container(border=True):
+        nets = ["mobile", "fixed"]
+        out = []
+        for n_ in nets:
+            d_ = towns[towns["net_type"] == n_]
+            y_ = is_yes(d_, "speed_up")
+            out.append((int(y_.sum()), int((~y_).sum())))
+        df_ = go.Figure()
+        df_.add_trace(go.Bar(y=[NET_LABEL[n] for n in nets], x=[o[0] for o in out], name="Likely faster", orientation="h",
+                             marker_color=GOOD, text=[o[0] for o in out], textposition="inside"))
+        df_.add_trace(go.Bar(y=[NET_LABEL[n] for n in nets], x=[o[1] for o in out], name="Not likely faster", orientation="h",
+                             marker_color=GREY, text=[o[1] for o in out], textposition="inside"))
+        df_.update_layout(barmode="stack", title=f"How many towns will get faster download?", height=250,
+                          margin=dict(l=0, r=0, t=40, b=0), plot_bgcolor="white", xaxis=dict(title="towns", gridcolor=LINE),
+                          legend=dict(orientation="h", y=-0.35))
+        st.plotly_chart(df_, width="stretch", config=dict(displayModeBar=False), key="home_outlook")
+    with v2.container(border=True):
+        now_ = [towns.loc[towns["net_type"] == n, "down_mbps"].median() for n in nets]
+        fut_ = [towns.loc[towns["net_type"] == n, "speed_q50"].median() for n in nets]
+        sf = go.Figure()
+        sf.add_trace(go.Bar(x=[NET_LABEL[n] for n in nets], y=now_, name=f"Now ({meta['latest']})", marker_color=GREY,
+                            text=[f"{v:.0f}" for v in now_], textposition="outside"))
+        sf.add_trace(go.Bar(x=[NET_LABEL[n] for n in nets], y=fut_, name=f"Forecast ({meta['target']})", marker_color=TEAL,
+                            text=[f"{v:.0f}" for v in fut_], textposition="outside"))
+        sf.update_layout(barmode="group", title="Typical town download speed (Mbps)", height=250,
+                         margin=dict(l=0, r=0, t=40, b=0), plot_bgcolor="white",
+                         yaxis=dict(gridcolor=LINE, range=[0, max(now_ + fut_) * 1.25]), legend=dict(orientation="h", y=-0.2))
+        st.plotly_chart(sf, width="stretch", config=dict(displayModeBar=False), key="home_speeds")
+
+    # --- speed ladder: what a speed is good for, with the typical mobile town now and next year
+    bands = [(0, 10, "Browsing & messaging", "#fee2e2"), (10, 25, "Video calls", "#fef3c7"), (25, 50, "HD streaming, work from home", "#ecfccb"),
+             (50, 100, "4K, several users", "#dcfce7"), (100, 200, "Whole household, heavy use", "#ccfbf1")]
+
+    def ladder_pos(mbps: float) -> float:
+        """Where a speed sits on the ladder, 0..100%, each band taking an equal share."""
+        for i, (lo, hi, _, _) in enumerate(bands):
+            if mbps < hi or i == len(bands) - 1:
+                return 100 * (i + min(max((mbps - lo) / (hi - lo), 0), 1)) / len(bands)
+
+    segs = "".join(f'<div style="flex:1;background:{c};padding:8px 6px;font-size:.78rem;color:{INK};text-align:center;'
+                   f'border-right:2px solid #fff"><b>{lo}{"+" if hi == 200 else "–" + str(hi)} Mbps</b><br>{lab}</div>'
+                   for lo, hi, lab, c in bands)
+    marks = "".join(f'<div style="position:absolute;left:{ladder_pos(v)}%;top:0;transform:translateX(-50%);text-align:center">'
+                    f'<div style="background:{c};color:#fff;font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:999px;'
+                    f'white-space:nowrap">{lab}: {v:.0f}</div><div style="width:2px;height:12px;background:{c};margin:0 auto"></div></div>'
+                    for v, lab, c in ((tm["down_mbps"].median(), "Now", MUTED), (tm["speed_q50"].median(), meta["target"], TEAL)))
+    st.markdown(f'''<div class="nf-card"><h3>{icon("speed", TEAL)} What is that speed good for?</h3>
+<p class="nf-muted" style="margin:0 0 6px 0">The typical town's mobile download, now and forecast, on a ladder of everyday uses.</p>
+<div style="position:relative;height:36px">{marks}</div>
+<div style="display:flex;border-radius:10px;overflow:hidden">{segs}</div></div>''', unsafe_allow_html=True)
+
+    st.markdown("&nbsp;", unsafe_allow_html=True)
+    g1, g2 = st.columns([1.3, 1])
+    guide = [("pin", "Map", "Start here. Pick your town to see its report card for next year, plus its speed history."),
+             ("speed", "Try it yourself", "Type in your own speed-test results and watch the forecast change."),
+             ("alert", "Priority list", "Towns most at risk of being among the slowest 20%, ranked for planners."),
+             ("up", "Insights", "Four national trends: growth, catching up, the Colombo gap, and provinces."),
+             ("info", "How it works", "The models, how they were tested, and how accurate they are.")]
+    rows = "".join(f'<div class="nf-row">{icon(ic, "#0f766e", 20)}<div class="nf-q"><b>{nm}</b><small>{tx}</small></div></div>'
+                   for ic, nm, tx in guide)
+    g1.markdown(f'<div class="nf-card"><h3>Where to go next</h3>{rows}'
+                f'<p class="nf-muted" style="margin:8px 0 0 0">Click a tab name at the top of the page to open it.</p></div>',
+                unsafe_allow_html=True)
+    lv_text = {"High": "right 80% of the time or more in testing", "Medium": "right 65 to 80% of the time",
+               "Low": "right under 65% of the time: treat it as a rough hint"}
+    pills = "".join(f'<div class="nf-row"><span class="nf-pill" style="background:{PILL_COLORS[lv][0]};color:{PILL_COLORS[lv][1]}">'
+                    f'{lv} confidence</span><div class="nf-q" style="font-size:.88rem">{tx}</div></div>' for lv, tx in lv_text.items())
+    g2.markdown(f'''<div class="nf-card"><h3>How to read the results</h3>
+<p class="nf-muted" style="margin:0 0 4px 0">A <b>chance</b> (for example 72%) says how likely the answer is. A label next
+to it says how far to trust it, based on how answers like it did in testing:</p>{pills}
+<p class="nf-muted" style="margin:8px 0 0 0">Speeds in Mbps describe a town's centre (an area about 2.4 km wide).
+{AREA_AVG_NOTE}</p></div>''', unsafe_allow_html=True)
+    st.caption("A forecast, not a guarantee. Data: Ookla Open Data (CC BY-NC-SA 4.0), GeoNames towns, geoBoundaries districts.")
+
+# ------------------------------------------------------------------ tab 2: town map
 with tab_map:
     c1, c2, c3 = st.columns([1, 1.5, 1.2])
     net = c1.segmented_control("Network", ["mobile", "fixed"], format_func=NET_LABEL.get, default="mobile") or "mobile"
@@ -466,7 +600,7 @@ testing: <b style="color:{LEVEL_INK["High"]}">high</b>, <b style="color:{LEVEL_I
                              yaxis=dict(gridcolor=LINE))
             left.plotly_chart(hf, width="stretch", config=dict(displayModeBar=False))
 
-# ------------------------------------------------------------------ tab 2: priority list
+# ------------------------------------------------------------------ tab 4: priority list
 with tab_list:
     cm = meta["centres"]["questions"]["slowest20"]["Deployed model (trained on all areas)"]
     o20 = Q["slowest20"]["outcome"]
@@ -492,7 +626,7 @@ with tab_list:
     st.dataframe(show, hide_index=True, width="stretch", height=480,
                  column_config={"Chance of slowest 20%": st.column_config.ProgressColumn(format="%.1f%%", min_value=0, max_value=100)})
 
-# ------------------------------------------------------------------ tab 3: insights
+# ------------------------------------------------------------------ tab 5: insights
 with tab_ins:
     g = ins["national_growth"]
     cu, cg, pv = ins["catching_up"], ins["city_gap"], ins["provinces"]
@@ -528,7 +662,7 @@ with tab_ins:
     b2.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
     b2.caption(f"Kruskal-Wallis p = {pv['p']:.1e}.")
 
-# ------------------------------------------------------------------ tab 2: try it yourself (live model predictions)
+# ------------------------------------------------------------------ tab 3: try it yourself (live model predictions)
 def model_version() -> tuple:
     """Changes whenever a model file or the predictor code changes, so a redeploy never keeps an old model set."""
     files = sorted((ROOT / "models").iterdir()) + [ROOT / "src" / "predictor.py"]
@@ -616,7 +750,7 @@ with tab_try:
 {ts_html(*live_arima(tnet, tpl["quadkey"], tuple(inputs.get(k) for k in ("down_now", "down_3m", "down_6m", "down_1y"))), down_now,
          "", ", refitted to your numbers")}</div>""", unsafe_allow_html=True)
 
-# ------------------------------------------------------------------ tab 5: how it works
+# ------------------------------------------------------------------ tab 6: how it works
 with tab_how:
     d_ = meta["data"]
     steps = [("1", "Develop", f"2019 to {d_['train_until']}", "Train baselines and complex models, tune with Optuna, "
