@@ -183,7 +183,7 @@ with tab_map:
     fig.add_trace(go.Scattermap(
         lat=tw["lat"], lon=tw["lon"], mode="markers+text", text=tw["town"], textposition="top center",
         textfont=dict(size=10, color="#334155"),
-        marker=dict(size=8 + 14 * np.sqrt(tw["population"] / tw["population"].max()), color=[colour_for(qkey, v) for v in p],
+        marker=dict(size=11 + 16 * np.sqrt(tw["population"] / tw["population"].max()), color=[colour_for(qkey, v) for v in p],
                     colorscale=SCALE, cmin=0, cmax=1, opacity=0.9),
         customdata=np.stack([tw["down_mbps"], tw["speed_q50"], p * 100], axis=1),
         hovertemplate="<b>%{text}</b><br>now %{customdata[0]:.0f} Mbps, next year about %{customdata[1]:.0f}<br>"
@@ -193,7 +193,7 @@ with tab_map:
     else:
         trow = tw[tw["town"] == town].iloc[0]
         fig.add_trace(go.Scattermap(lat=[trow["lat"]], lon=[trow["lon"]], mode="markers", hoverinfo="skip",
-                                    marker=dict(size=30, color=INK, opacity=0.25)))
+                                    marker=dict(size=38, color=INK, opacity=0.25)))
         center, zoom = dict(lat=float(trow["lat"]), lon=float(trow["lon"])), 9.0
     fig.update_layout(map=dict(style="carto-positron", center=center, zoom=zoom, bounds=SL_BOUNDS),
                       margin=dict(l=0, r=0, t=0, b=0), height=640, showlegend=False,
