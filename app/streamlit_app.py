@@ -297,39 +297,84 @@ with tab_map:
             r = tw[tw["town"] == town].iloc[0]
             where = "at the town centre" if r["centre_km"] < 1.5 else f"nearest measured area, {r['centre_km']:.0f} km from the centre"
             tsr = tsf.loc[(r["net_type"], r["quadkey"])] if (r["net_type"], r["quadkey"]) in tsf.index else None
-            answers = "".join(answer_html(k, r[f"p_{k}"], r[f"conf_{k}"], r["speed_q50"], r["down_mbps"], r["up_mbps"])
-                              for k in ("speed_up", "upload_up", "slowest20"))
-            st.markdown(f"""<div class="nf-card"><h3>{icon("pin", "#0f766e")} {town}, {NET_LABEL[net].lower()}</h3>
-<span class="nf-muted">{r["district"]} district, ~2.4 km area {where}</span>
-<div style="display:flex;gap:24px;margin:8px 0 6px 0">
-<div><span class="nf-muted">Download now ({meta["latest"]})</span><div class="nf-big">{r["down_mbps"]:.0f} Mbps</div>
-<span class="nf-muted">Upload now {r["up_mbps"]:.0f} Mbps, latency {r["lat_ms"]:.0f} ms</span></div>
-<div><span class="nf-muted">Download in {meta["target"]} (forecast)</span><div class="nf-big" style="color:#0f766e">about {r["speed_q50"]:.0f} Mbps</div>
-<span class="nf-muted">80% likely between {r["speed_q10"]:.0f} and {r["speed_q90"]:.0f} Mbps</span></div></div>
-<p class="nf-muted" style="margin:2px 0 6px 0">That download speed is good for: {use_for(r["speed_q50"])}</p>
-{answers}
-{ts_html(tsr["arima_path4"], tsr["arima_se4"], r["down_mbps"], tsr["arima_order"]) if tsr is not None else ""}
-</div>""", unsafe_allow_html=True)
+            has_ts = tsr is not None and np.isfinite(tsr["arima_path4"])
             h = hist[(hist["net_type"] == r["net_type"]) & (hist["quadkey"] == r["quadkey"])].sort_values("t")
-            nn = nat[nat["net_type"] == r["net_type"]].sort_values("t")
+            hn = hist[hist["net_type"] == r["net_type"]]
+
+            def stat(label, big, sub="", colour=INK):
+                return (f'<div><span class="nf-muted">{label}</span><div class="nf-big" style="color:{colour}">{big}</div>'
+                        f'<span class="nf-muted">{sub}</span></div>')
+
+            # the card follows the "Show" choice: its headline numbers, main answer and chart are about that question
+            if qkey == "upload_up":
+                p_ = r["p_upload_up"]
+                stats = (stat(f"Upload now ({meta['latest']})", f"{r['up_mbps']:.0f} Mbps",
+                              f"Download now {r['down_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
+                         + stat(f"Upload in {meta['target']}", f"{pct(p_)} chance it goes up",
+                                "There is a chance for upload, not a speed forecast in Mbps", GOOD if p_ >= .5 else BAD))
+                extra = ""
+            elif qkey == "slowest20":
+                cut_now = hn[(hn["t"] == T_LAST) & (hn["tests"] >= meta["min_tests"])]["down_mbps"].quantile(.2)
+                p_ = r["p_slowest20"]
+                stats = (stat(f"Download now ({meta['latest']})", f"{r['down_mbps']:.0f} Mbps",
+                              f"Faster than {r['speed_rank']:.0%} of {NET_LABEL[net].lower()} areas")
+                         + stat(f"Slowest 20% in {meta['target']}", f"{pct(p_)} chance",
+                                f"Slowest 20% now = under {cut_now:.0f} Mbps download", BAD if p_ >= .5 else GOOD))
+                extra = (f'<p class="nf-muted" style="margin:2px 0 6px 0">Download forecast for {meta["target"]}: about '
+                         f'{r["speed_q50"]:.0f} Mbps (80% likely between {r["speed_q10"]:.0f} and {r["speed_q90"]:.0f}).</p>')
+            else:
+                stats = (stat(f"Download now ({meta['latest']})", f"{r['down_mbps']:.0f} Mbps",
+                              f"Upload now {r['up_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
+                         + stat(f"Download in {meta['target']} (forecast)", f"about {r['speed_q50']:.0f} Mbps",
+                                f"80% likely between {r['speed_q10']:.0f} and {r['speed_q90']:.0f} Mbps", "#0f766e"))
+                extra = (f'<p class="nf-muted" style="margin:2px 0 6px 0">That download speed is good for: '
+                         f'{use_for(r["speed_q50"])}</p>')
+            ans = {k: answer_html(k, r[f"p_{k}"], r[f"conf_{k}"], r["speed_q50"], r["down_mbps"], r["up_mbps"]) for k in QUESTION_UI}
+            others = "".join(ans[k] for k in QUESTION_UI if k != qkey)
+            second = (ts_html(tsr["arima_path4"], tsr["arima_se4"], r["down_mbps"], tsr["arima_order"])
+                      if qkey == "speed_up" and tsr is not None else "")
+            st.markdown(f"""<div class="nf-card"><h3>{icon("pin", "#0f766e")} {town}, {NET_LABEL[net].lower()}: {qi["short"].lower()}</h3>
+<span class="nf-muted">{r["district"]} district, ~2.4 km area {where}</span>
+<div style="display:flex;gap:24px;margin:8px 0 6px 0">{stats}</div>
+{extra}{ans[qkey]}{second}</div>
+<div class="nf-card" style="opacity:.85"><span class="nf-muted">Other answers for {town}</span>{others}</div>""", unsafe_allow_html=True)
+
             hf = go.Figure()
-            hf.add_trace(go.Scatter(x=[quarter_name(t) for t in nn["t"]], y=nn["down_mbps"], name="Sri Lanka (typical area)",
-                                    line=dict(color=GREY, dash="dot")))
-            hf.add_trace(go.Scatter(x=[quarter_name(t) for t in h["t"]], y=h["down_mbps"], name=town,
-                                    mode="lines+markers", line=dict(color="#0f766e")))
-            hf.add_trace(go.Scatter(x=[meta["target"]] * 3, y=[r["speed_q10"], r["speed_q50"], r["speed_q90"]], mode="markers",
-                                    name=f"Forecast for {meta['target']} (80% range)", marker=dict(color=["#99f6e4", "#0f766e", "#99f6e4"], size=[8, 12, 8], symbol="diamond")))
-            if tsr is not None and np.isfinite(tsr["arima_path4"]):
-                xs = [quarter_name(T_LAST + i) for i in range(1, 5)]
-                mean_ = np.array([tsr[f"arima_path{i}"] for i in range(1, 5)])
-                se_ = np.array([tsr[f"arima_se{i}"] for i in range(1, 5)])
-                hf.add_trace(go.Scatter(x=xs + xs[::-1], y=list(np.expm1(mean_ + 1.2816 * se_)) + list(np.expm1(mean_ - 1.2816 * se_))[::-1],
-                                        fill="toself", fillcolor="rgba(124,58,237,0.12)", line=dict(width=0), hoverinfo="skip", mode="lines",
-                                        name="Second opinion (ARIMA) 80% range"))
-                hf.add_trace(go.Scatter(x=[quarter_name(T_LAST)] + xs, y=[r["down_mbps"]] + list(np.expm1(mean_)), name="Second opinion (ARIMA)",
-                                        mode="lines", line=dict(color="#7c3aed", dash="dash")))
-            hf.update_layout(height=260, margin=dict(l=0, r=0, t=10, b=0), legend=dict(orientation="h", y=1.15),
-                             yaxis_title="Download, Mbps", plot_bgcolor="white",
+            if qkey == "upload_up":
+                med = hn.groupby("t")["up_mbps"].median()
+                hf.add_trace(go.Scatter(x=[quarter_name(t) for t in med.index], y=med.values, name="Sri Lanka (typical area)",
+                                        line=dict(color=GREY, dash="dot")))
+                hf.add_trace(go.Scatter(x=[quarter_name(t) for t in h["t"]], y=h["up_mbps"], name=f"{town} upload",
+                                        mode="lines+markers", line=dict(color="#2563eb")))
+                y_title, title = "Upload, Mbps", f"Upload speed at {town}'s centre (no Mbps forecast for upload)"
+            else:
+                nn = nat[nat["net_type"] == r["net_type"]].sort_values("t")
+                if qkey == "slowest20":
+                    cut = hn[hn["tests"] >= meta["min_tests"]].groupby("t")["down_mbps"].quantile(.2)
+                    hf.add_trace(go.Scatter(x=[quarter_name(t) for t in cut.index], y=cut.values, name="Slowest 20% line",
+                                            fill="tozeroy", fillcolor="rgba(185,28,28,0.08)", line=dict(color=BAD, width=1)))
+                else:
+                    hf.add_trace(go.Scatter(x=[quarter_name(t) for t in nn["t"]], y=nn["down_mbps"], name="Sri Lanka (typical area)",
+                                            line=dict(color=GREY, dash="dot")))
+                hf.add_trace(go.Scatter(x=[quarter_name(t) for t in h["t"]], y=h["down_mbps"], name=f"{town} download",
+                                        mode="lines+markers", line=dict(color="#0f766e")))
+                hf.add_trace(go.Scatter(x=[meta["target"]] * 3, y=[r["speed_q10"], r["speed_q50"], r["speed_q90"]], mode="markers",
+                                        name=f"Forecast for {meta['target']} (80% range)",
+                                        marker=dict(color=["#99f6e4", "#0f766e", "#99f6e4"], size=[8, 12, 8], symbol="diamond")))
+                if qkey == "speed_up" and has_ts:
+                    xs = [quarter_name(T_LAST + i) for i in range(1, 5)]
+                    mean_ = np.array([tsr[f"arima_path{i}"] for i in range(1, 5)])
+                    se_ = np.array([tsr[f"arima_se{i}"] for i in range(1, 5)])
+                    hf.add_trace(go.Scatter(x=xs + xs[::-1], y=list(np.expm1(mean_ + 1.2816 * se_)) + list(np.expm1(mean_ - 1.2816 * se_))[::-1],
+                                            fill="toself", fillcolor="rgba(124,58,237,0.12)", line=dict(width=0), hoverinfo="skip", mode="lines",
+                                            name="Second opinion (ARIMA) 80% range"))
+                    hf.add_trace(go.Scatter(x=[quarter_name(T_LAST)] + xs, y=[r["down_mbps"]] + list(np.expm1(mean_)),
+                                            name="Second opinion (ARIMA)", mode="lines", line=dict(color="#7c3aed", dash="dash")))
+                y_title = "Download, Mbps"
+                title = (f"{town}'s download against the slowest-20% line" if qkey == "slowest20"
+                         else f"Download speed at {town}'s centre")
+            hf.update_layout(title=dict(text=title, font=dict(size=14)), height=300, margin=dict(l=0, r=0, t=40, b=0),
+                             legend=dict(orientation="h", y=-0.2), yaxis_title=y_title, plot_bgcolor="white",
                              xaxis=dict(showgrid=False, nticks=8, categoryorder="array",
                                         categoryarray=[quarter_name(t) for t in range(T_LAST + 5)]),
                              yaxis=dict(gridcolor=LINE))
