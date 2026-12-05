@@ -15,7 +15,7 @@ one quarter. It holds:
 | Areas | 1,979 distinct ~2.4 km squares (2,869 square and network pairs) in all 25 districts, linked to 79 towns |
 | Time span | Features from 2019 Q1 to 2025 Q3; outcomes up to 2026 Q3 |
 | Unlabelled forecast rows | Latest quarter (2026 Q3), 2,628 areas with 20+ tests. The app shows each town by its centre: the area nearest the town's point (77 towns per network type) |
-| Files | `data/processed/network_future_lk.parquet` and `.csv`; the Kaggle dataset `kavindamihiran/network-future-lk` |
+| Files | `network_future_lk.csv` (labelled rows, also `data/processed/network_future_lk.parquet`); `areas_all.parquet` (every area-quarter, including the unlabelled latest quarters used for the forecast); `towns.csv`. On Kaggle as `kavindamihiran/network-future-lk`; a new version that changes `areas_all.parquet` retrains the models and refreshes the app's forecast automatically |
 
 ## Why it was built
 Public speed maps show how the internet is today. Families, students, remote workers, small businesses, internet
