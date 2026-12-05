@@ -54,12 +54,14 @@ Guideline coverage (section 4): problem and Sri Lankan relevance, dataset, model
 
 ## 7. The app + live demo (90 s)
 - Streamlit app: network-future-prediction-ml-assignment-bandarakkmn.streamlit.app
-- Demo path: Map -> pick a town (e.g. Badulla) -> town-centre report card + history chart with ARIMA forecast
+- Demo path: Map -> click a town (e.g. Badulla) -> town-centre report card + history chart with ARIMA forecast
+  -> switch Show (download / upload / slowest 20%): map, hover and card follow it
   -> Try it yourself (enter speeds, live prediction) -> Priority list
 - Screenshot of the Map tab as the slide visual (backup if Wi-Fi fails)
 
 ## 8. Limitations, future work, thanks (30 s)
 - Crowd-sourced tests: biased toward areas where people test; small areas are noisy
+- Mbps figures are area averages over every provider and plan, not one home's plan
 - One-year horizon only; non-commercial licence (Ookla CC BY-NC-SA)
 - Future: add ISP tower / population data, monthly updates, district-level dashboards for TRCSL
 - Links: GitHub, Kaggle dataset, live app. Thank you / questions

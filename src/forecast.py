@@ -76,7 +76,7 @@ def main() -> None:
         head[key] = dict(title=m["title"], model=dep, deployed=m["deployed"], accuracy=m["test"][dep]["accuracy"], auc=m["test"][dep]["auc"],
                          rule_accuracy=m["test"]["Simple rule"]["accuracy"], rule=m["rule"],
                          lr_accuracy=m["test"][NAMES["lr"]]["accuracy"], lr_auc=m["test"][NAMES["lr"]]["auc"],
-                         majority=m["test"][NAMES["majority"]]["accuracy"], confidence=m["confidence"],
+                         majority=m["test"][NAMES["majority"]]["accuracy"], confidence=m["confidence"], outcome=m.get("outcome"),
                          high_accuracy=high["accuracy"] if high else None, high_share=high["share"] if high else None,
                          p_vs_rule=m["significance"]["mcnemar_vs_rule_p"], top_features=m["top_features"],
                          priority=m.get("priority_precision"), bt_wins=m["significance"]["backtest_wins_vs_lr"],
