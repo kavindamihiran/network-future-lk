@@ -4,8 +4,10 @@
 #   ./kaggle/auto_update.sh          retrain only if the data changed
 #   FORCE=1 ./kaggle/auto_update.sh  retrain anyway
 #
-# 1. downloads the public Kaggle dataset from its link (no Kaggle account or token needed);
-#    the dataset must contain areas_all.parquet, from src/build_panel.py
+# 1. finds the newest version of the public Kaggle dataset and downloads it (no Kaggle account or token needed);
+#    the dataset must contain areas_all.parquet, from src/build_panel.py.
+#    The plain download link can serve an older version for a while after an upload, so the newest version is
+#    found by number, starting from the last one seen (kept in data/kaggle_dataset.version).
 # 2. stops if areas_all.parquet is the same as last time (its hash is kept in data/kaggle_dataset.sha256)
 # 3. rebuilds the labelled dataset from it, retrains, and writes the new forecast into app/data/
 # .github/workflows/retrain.yml runs this every week and commits the results, which redeploys the app.
@@ -13,12 +15,28 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PY="${PY:-python}"
-URL="${DATA_URL:-https://www.kaggle.com/api/v1/datasets/download/kavindamihiran/network-future-lk}"
+BASE="https://www.kaggle.com/api/v1/datasets/download/kavindamihiran/network-future-lk"
 STAMP=data/kaggle_dataset.sha256
+VERSION_FILE=data/kaggle_dataset.version
 DL=data/kaggle
 
 changed() { [ -n "${GITHUB_OUTPUT:-}" ] && echo "changed=$1" >> "$GITHUB_OUTPUT"; true; }
 
+exists() {  # does dataset version $1 exist? (fetches one byte)
+    curl -fsSL -r 0-0 -o /dev/null "$BASE?datasetVersionNumber=$1" 2>/dev/null
+}
+
+if [ -n "${DATA_URL:-}" ]; then   # for testing: a fixed zip instead of Kaggle
+    URL="$DATA_URL"; version=""
+else
+    version="$(cat "$VERSION_FILE" 2>/dev/null || echo 1)"
+    until exists "$version"; do   # skip deleted versions
+        version=$((version + 1))
+        [ "$version" -le 200 ] || { echo "no version of the Kaggle dataset found"; exit 1; }
+    done
+    while exists $((version + 1)); do version=$((version + 1)); done
+    URL="$BASE?datasetVersionNumber=$version"
+fi
 echo "== Downloading $URL"
 rm -rf "$DL" && mkdir -p "$DL"
 curl -fsSL -o "$DL/dataset.zip" "$URL"
@@ -50,5 +68,6 @@ for s in insights train town_centres time_series forecast; do
 done
 
 echo "$new" > "$STAMP"
+[ -n "$version" ] && echo "$version" > "$VERSION_FILE"
 changed true
 echo "== Done: models/, report/ and app/data/ are updated"
