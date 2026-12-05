@@ -17,6 +17,13 @@ import streamlit as st
 DATA = Path(__file__).parent / "data"
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+import importlib  # noqa: E402
+
+import predictor as _predictor  # noqa: E402
+import time_series as _time_series  # noqa: E402
+
+# src/ is outside the app folder, so a redeploy that keeps the process alive would keep the old modules: reload them
+_predictor, _time_series = importlib.reload(_predictor), importlib.reload(_time_series)
 from predictor import Predictor, defaults_from_row, features_from_inputs  # noqa: E402  (shared with src/forecast.py)
 from time_series import clean_series, fit_arima  # noqa: E402  (ARIMA per area, shared with src/time_series.py)
 SL_BOUNDS = dict(west=77.5, east=84.0, south=4.5, north=11.0)
@@ -183,7 +190,7 @@ with tab_map:
     fig.add_trace(go.Scattermap(
         lat=tw["lat"], lon=tw["lon"], mode="markers+text", text=tw["town"], textposition="top center",
         textfont=dict(size=10, color="#334155"),
-        marker=dict(size=8 + 14 * np.sqrt(tw["population"] / tw["population"].max()), color=[colour_for(qkey, v) for v in p],
+        marker=dict(size=11 + 16 * np.sqrt(tw["population"] / tw["population"].max()), color=[colour_for(qkey, v) for v in p],
                     colorscale=SCALE, cmin=0, cmax=1, opacity=0.9),
         customdata=np.stack([tw["down_mbps"], tw["speed_q50"], p * 100], axis=1),
         hovertemplate="<b>%{text}</b><br>now %{customdata[0]:.0f} Mbps, next year about %{customdata[1]:.0f}<br>"
@@ -193,7 +200,7 @@ with tab_map:
     else:
         trow = tw[tw["town"] == town].iloc[0]
         fig.add_trace(go.Scattermap(lat=[trow["lat"]], lon=[trow["lon"]], mode="markers", hoverinfo="skip",
-                                    marker=dict(size=30, color=INK, opacity=0.25)))
+                                    marker=dict(size=38, color=INK, opacity=0.25)))
         center, zoom = dict(lat=float(trow["lat"]), lon=float(trow["lon"])), 9.0
     fig.update_layout(map=dict(style="carto-positron", center=center, zoom=zoom, bounds=SL_BOUNDS),
                       margin=dict(l=0, r=0, t=0, b=0), height=640, showlegend=False,
@@ -328,8 +335,14 @@ with tab_ins:
     b2.caption(f"Kruskal-Wallis p = {pv['p']:.1e}.")
 
 # ------------------------------------------------------------------ tab 2: try it yourself (live model predictions)
-@st.cache_resource
-def get_predictor() -> Predictor:
+def model_version() -> tuple:
+    """Changes whenever a model file or the predictor code changes, so a redeploy never keeps an old model set."""
+    files = sorted((ROOT / "models").iterdir()) + [ROOT / "src" / "predictor.py"]
+    return tuple((f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in files if f.is_file())
+
+
+@st.cache_resource(max_entries=1)
+def get_predictor(version: tuple) -> Predictor:
     return Predictor(ROOT / "models")
 
 
@@ -405,7 +418,7 @@ with tab_try:
         # keep "unchanged" exactly equal to the stored value so the prediction matches the map
         inputs[k] = base[k] if (known and abs(val - round(base[k], 1)) < 1e-9) else (None if (not known and abs(val - round(start, 1)) < 1e-9) else val)
 
-    P = get_predictor()
+    P = get_predictor(model_version())
     ref = fnet["down_mbps"].values
     r = P.predict(features_from_inputs(tpl, inputs, ref)).iloc[0]
     r0 = areas[(areas["net_type"] == tnet) & (areas["quadkey"] == tpl["quadkey"])].iloc[0]
