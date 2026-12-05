@@ -95,6 +95,17 @@ st.markdown(f"""
 .nf-bar > div {{height:100%}}
 .nf-stat {{border:1px solid {LINE}; border-radius:12px; padding:12px 14px; background:{CARD}}}
 .nf-stat b {{font-size:1.35rem; color:{INK}}}
+/* the section tabs look and feel like buttons, so visitors see they can switch sections */
+.nf-tabs-hint {{color:{MUTED}; font-size:.85rem; margin:4px 0 6px 0}}
+.stTabs [role="tablist"] {{gap:10px; flex-wrap:wrap; border-bottom:none; padding:2px 2px 10px 2px}}
+.stTabs [role="tablist"]::after, .stTabs .react-aria-SelectionIndicator {{display:none}}
+.stTabs [data-testid="stTab"] {{height:auto; padding:10px 20px; border:1px solid {LINE}; border-radius:10px;
+  background:{CARD}; color:{INK}; box-shadow:0 1px 3px rgba(0,0,0,.12); transition:all .15s ease}}
+.stTabs [data-testid="stTab"] p {{font-size:1.05rem; font-weight:600}}
+.stTabs [data-testid="stTab"]:hover {{border-color:{T_TEAL}; background:var(--nf-teal-bg); color:{INK}}}
+.stTabs [data-testid="stTab"][aria-selected="true"] {{background:#0f766e; border-color:#0f766e; color:#fff;
+  box-shadow:0 2px 6px rgba(15,118,110,.35)}}
+.stTabs [data-testid="stTab"][aria-selected="true"] p {{color:#fff}}
 </style>""", unsafe_allow_html=True)
 
 
@@ -310,6 +321,7 @@ st.markdown(f'<div class="nf-head">{icon("logo", T_TEAL, 34)}<h1>Network Future 
 
 AREA_AVG_NOTE = "Average of all speed tests here, every provider and plan; your own plan's limit still applies."
 
+st.markdown('<p class="nf-tabs-hint">Choose a section:</p>', unsafe_allow_html=True)
 tab_home, tab_map, tab_try, tab_list, tab_ins, tab_how = st.tabs(
     ["Overview", "Map", "Try it yourself", "Priority list", "Insights", "How it works"])
 
