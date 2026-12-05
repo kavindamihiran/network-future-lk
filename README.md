@@ -5,6 +5,7 @@ speed-test data with classical machine learning and time-series models (CM3720 c
 deep learning are used.
 
 - **Live app:** https://network-future-prediction-ml-assignment-bandarakkmn.streamlit.app/
+- **Releases:** https://github.com/kavindamihiran/network-future-lk/releases
 - **Dataset (Kaggle):** https://www.kaggle.com/datasets/kavindamihiran/network-future-lk
 - **Data card:** [data_card.md](data_card.md)
 
@@ -27,9 +28,9 @@ The table below scores every test area; the town-centre results follow it.
 
 | Question | Who it helps | Deployed model: accuracy (ROC-AUC) | Logistic Regression baseline | Simple rule / always the common answer | Right when "High confidence" |
 |---|---|---|---|---|---|
-| Will download speed go up? | Households, students | **75.4% (0.775)** | 74.9% (0.764) | 69.5% | 89.1% (34% of areas) |
+| Will download speed go up? | Households, students | **75.6% (0.777)** | 74.9% (0.764) | 69.5% | 88.8% (36% of areas) |
 | Will upload speed go up? | Remote workers, businesses | **70.9% (0.763)** | 70.7% (0.755) | 61.2% | 87.9% (28% of areas) |
-| Will the area be among Sri Lanka's slowest 20%? | Internet providers, TRCSL | **84.5% (0.865)** | 84.0% (0.859) | 80.1% | top 100 areas by risk: 90% are right (today's speed alone: 75%) |
+| Will the area be among Sri Lanka's slowest 20%? | Internet providers, TRCSL | **84.4% (0.865)** | 84.0% (0.859) | 80.1% | top 100 areas by risk: 89% are right (today's speed alone: 75%) |
 
 The deployed model for all three questions is a **soft voting ensemble** of Logistic Regression, LightGBM and
 CatBoost. It was chosen by the rolling backtest from the complex models only.
@@ -46,9 +47,9 @@ centres (`src/town_centres.py`):
 
 | Question | Accuracy | ROC-AUC |
 |---|---|---|
-| Will download speed go up? | 79.5% | 0.794 |
+| Will download speed go up? | 79.8% | 0.803 |
 | Will upload speed go up? | 66.4% | 0.702 |
-| Among the slowest 20%? | 95.2% | 0.878 |
+| Among the slowest 20%? | 94.9% | 0.877 |
 
 Retraining the same model types on town centres only (2,774 training rows instead of 18,358) did not help: the
 centre-only soft voting ensemble scored ROC-AUC 0.794, 0.696 and 0.848. So the app keeps the models trained on every
@@ -59,15 +60,23 @@ The app also gives:
   80% of the time.
 - **A time-series forecast:** an ARIMA model fitted to the town centre's own history (see below).
 
-**App tabs:**
+**App tabs** (large buttons at the top of the page; the app follows the light or dark theme):
+- **Overview:** where first-time visitors land. It explains the three questions, shows the national picture at a
+  glance (how many towns will get faster, typical speeds now and next year, what that speed is good for) and how to
+  read the chances and confidence labels.
 - **Map:** each town is one point, coloured by its centre's forecast. Click a town on the map, or pick it in the list,
   for its report card and history chart. The **Show** choice (download, upload or slowest 20%) sets the map colours,
   the hover text and the card's headline numbers, answer and chart.
 - **Try it yourself:** start from a town centre's real numbers, enter your own speed-test results, and the trained
   models predict live, including a live ARIMA refit.
 - **Priority list:** towns ranked by the chance that their centre is among the slowest 20% next year.
-- **Insights.**
-- **How it works.**
+- **Insights:** the four national patterns below, with their statistical tests.
+- **How it works:** the develop, test and forecast steps, every model's test results, the backtest, ablation,
+  calibration, the time-series comparison and how confidence is shown.
+
+Every predicted number carries a confidence label (High, Medium or Low) taken from how answers like it did in
+testing. For the rare slowest-20% outcome, an "at risk" answer shows its precision and a "not at risk" answer shows how
+often such answers were missed, because plain accuracy is inflated by the many easy "no"s.
 
 Every Mbps figure in the app is an **area average**: the average of all speed tests in that ~2.4 km area, across
 every provider and plan (fibre, ADSL, 4G home). Fast fibre users raise it, so a plan capped at 8 Mbps upload can sit
@@ -109,9 +118,9 @@ The ablation study on the held-out test shows they add the most:
 | Slowest 20% | 0.845 | 0.870 | 0.864 |
 
 **Significance.**
-- **Against the simple rule:** the deployed models are more accurate (McNemar test p = 6e-11, 7e-21 and 2e-37).
+- **Against the simple rule:** the deployed models are more accurate (McNemar test p = 4e-11, 7e-21 and 3e-37).
 - **Against Logistic Regression:** the ROC-AUC gain's 95% cluster-bootstrap confidence intervals are all above zero:
-  [+0.006, +0.018], [+0.001, +0.016] and [+0.002, +0.008].
+  [+0.006, +0.020], [+0.001, +0.016] and [+0.002, +0.008].
 - **Backtest:** the ensemble beat Logistic Regression in 4, 5 and 5 of the 5 periods.
 - **Calibration:** reliability curves and Brier scores are shown in the app.
 
@@ -201,9 +210,10 @@ src/time_series.py       ARIMA and ETS per area, evaluation and forecasts
 src/town_centres.py      town-centre test results, and a check of models retrained on centres only
 src/forecast.py          forecasts for the latest quarter, each town's centre area, app data
 src/insights.py          national patterns with statistical tests, report figures
-app/streamlit_app.py     the web app
+app/streamlit_app.py     the web app (light and dark themes)
+app/assets/              the app's logo
 kaggle/auto_update.sh    download the newest Kaggle dataset version; retrain and forecast if it changed
-.github/workflows/       weekly automatic retraining (retrain.yml)
+.github/workflows/       monthly automatic retraining (retrain.yml)
 models/                  saved models and feature list
 report/                  metrics, figures, report
 ```
