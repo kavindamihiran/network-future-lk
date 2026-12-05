@@ -147,7 +147,7 @@ The forecast keeps itself up to date from the Kaggle dataset:
 1. Build the new data locally (`python src/collect_ookla.py`, then `python src/build_panel.py`) and upload a new
    version of the Kaggle dataset that includes `data/processed/areas_all.parquet`. This is the file the pipeline
    watches; it holds every area-quarter, including the latest quarters that have no label yet.
-2. Every Monday at 03:00 UTC, the GitHub Actions workflow `.github/workflows/retrain.yml` runs
+2. On the 1st of every month at 03:00 UTC, the GitHub Actions workflow `.github/workflows/retrain.yml` runs
    `kaggle/auto_update.sh`. It finds the newest version of the public dataset by number (no Kaggle account or token
    needed) and stops if `areas_all.parquet` has not changed.
 3. If it changed, the script rebuilds the labelled dataset, runs `insights`, `train`, `town_centres`, `time_series`
