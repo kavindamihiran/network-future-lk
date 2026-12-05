@@ -71,8 +71,10 @@ The app also gives:
   models predict live, including a live ARIMA refit.
 - **Priority list:** towns ranked by the chance that their centre is among the slowest 20% next year.
 - **Insights:** the four national patterns below, with their statistical tests.
-- **How it works:** the develop, test and forecast steps, every model's test results, the backtest, ablation,
-  calibration, the time-series comparison and how confidence is shown.
+- **How it works:** the develop, test and forecast steps, how confidence is shown, every model's test results, the
+  backtest, ablation and calibration. A closed **Technical details** section, each part with a plain-language summary,
+  holds the deeper checks: the speed-figure comparison, ARIMA and ETS against machine learning, the town-centre
+  scores, and model choice, tuning, significance and limits.
 
 Every predicted number carries a confidence label (High, Medium or Low) taken from how answers like it did in
 testing. For the rare slowest-20% outcome, an "at risk" answer shows its precision and a "not at risk" answer shows how

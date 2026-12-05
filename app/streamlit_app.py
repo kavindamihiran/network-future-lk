@@ -862,54 +862,76 @@ guarantee. <b>Speeds:</b> the "likely A to B" range held the real speed for {SP[
     b2.caption(f"Close to the diagonal = trustworthy chances. High-confidence answers ({hi.get('share', 0):.0%} of areas) "
                f"were right {hi.get('accuracy', 0):.0%} of the time.")
 
-    sp = meta["speed"]
-    comp = pd.DataFrame(sp["comparison"])[["method", "mae_mbps", "within_25pct"]].rename(
-        columns={"method": "Speed forecast method", "mae_mbps": "Mean error (Mbps)", "within_25pct": "Within 25%"})
-    st.markdown("**Speed figure: one global model vs classical time-series methods per area**")
-    st.dataframe(comp, hide_index=True, width="stretch", column_config={
-        "Mean error (Mbps)": st.column_config.NumberColumn(format="%.1f"), "Within 25%": st.column_config.NumberColumn(format="%.2f")})
-    st.caption(f"Each area has only ~30 noisy quarters, so one model learned across all areas beats a model per area. "
-               f"The \"likely A to B\" range covered the real speed for {sp['range_coverage']:.0%} of test areas.")
+    # the evidence behind the models, kept in one closed section so the page stays simple for visitors
+    sp, cen, tl = meta["speed"], meta["centres"], q["tuned"]
 
-    st.markdown("**Time-series models: ARIMA and ETS, one model per area**")
-    qrows = []
-    for k_, rows_ in tsm["questions"].items():
-        qrows.append({"Question": QUESTION_UI[k_]["short"],
-                      "ARIMA accuracy": rows_["ARIMA (per area)"]["accuracy"], "ARIMA ROC-AUC": rows_["ARIMA (per area)"]["auc"],
-                      "ETS ROC-AUC": rows_["ETS (per area)"]["auc"], "Chosen ML model ROC-AUC": rows_["Chosen ML model"]["auc"]})
-    t1, t2 = st.columns(2)
-    t1.dataframe(pd.DataFrame(qrows), hide_index=True, width="stretch",
-                 column_config={c: st.column_config.NumberColumn(format="%.3f") for c in
-                                ["ARIMA accuracy", "ARIMA ROC-AUC", "ETS ROC-AUC", "Chosen ML model ROC-AUC"]})
-    cover = {"Global LightGBM": meta["speed"]["range_coverage"]}
-    srows = [{"Speed forecast": nm, "Mean error (Mbps)": f"{v['mae_mbps']:.1f}", "Median error (Mbps)": f"{v['median_ae_mbps']:.1f}",
-              "80% range covered": (f"{v.get('range_coverage', cover.get(nm)):.2f}" if v.get("range_coverage", cover.get(nm)) is not None else "n/a")}
-             for nm, v in tsm["speed"].items()]
-    t2.dataframe(pd.DataFrame(srows), hide_index=True, width="stretch")
-    top_order = max(tsm["orders"], key=tsm["orders"].get) if tsm["orders"] else ""
-    st.caption(f"ARIMA(p,1,q) with drift is fitted to each area's own quarterly log speed; the order is chosen per area by AIC "
-               f"(most common {top_order}). ETS is exponential smoothing with a damped trend. Their forecast distributions give the "
-               f"same three answers. Compared on the same {tsm['n_areas']:,} test areas with at least 8 quarters of history. "
-               f"Per-area models sometimes extrapolate a short noisy trend far too far (large mean error, normal median error). "
-               f"Shown as the purple ARIMA line on each town's chart.")
+    def plain(text: str):
+        """A short plain-language note saying what the part below shows and why it matters."""
+        st.markdown(f'<p class="nf-muted" style="margin:0 0 6px 0"><b>In plain words:</b> {text}</p>', unsafe_allow_html=True)
 
-    cen = meta["centres"]
-    st.markdown("**Town centres: the areas the app shows**")
-    crow = []
-    for nm in cen["questions"]["speed_up"]:
-        row = {"Model": nm}
-        for k_, res in cen["questions"].items():
-            row[f"{QUESTION_UI[k_]['short']}: accuracy"] = res[nm]["accuracy"]
-            row[f"{QUESTION_UI[k_]['short']}: ROC-AUC"] = res[nm]["auc"]
-        crow.append(row)
-    st.dataframe(pd.DataFrame(crow), hide_index=True, width="stretch",
-                 column_config={c: st.column_config.NumberColumn(format="%.3f") for c in crow[0] if c != "Model"})
-    st.caption(f"Each town is shown by its centre: the ~2.4 km area nearest the town. Scored on {cen['test_rows']} town-centre "
-               f"test forecasts. Models retrained on town centres alone ({cen['train_rows']:,} rows instead of "
-               f"{cen['all_area_train_rows']:,}) did not do better, so the app uses the models trained on every area.")
+    with st.expander("Technical details: how the models were checked (for anyone who asks)"):
+        st.markdown(f'<p class="nf-muted">Four checks behind the forecasts above. You do not need them to use the app; they '
+                    f'show that the forecasts were tested properly. Each starts with a plain-language summary.</p>',
+                    unsafe_allow_html=True)
 
-    with st.expander("Model details: choice, tuning, significance, limits"):
-        tl = q["tuned"]
+        st.markdown("##### 1. The speed figure: is one model for all areas better than simple methods?")
+        plain(f'the "about N Mbps next year" figure could also be guessed simply, for example "next year = today" or "the '
+              f'average of the last year". This table compares those simple guesses with the machine learning model trained on '
+              f'all areas at once (Global LightGBM). Lower error and a higher "within 25%" are better: the ML model wins, '
+              f'so its figure is the one shown.')
+        comp = pd.DataFrame(sp["comparison"])[["method", "mae_mbps", "within_25pct"]].rename(
+            columns={"method": "Speed forecast method", "mae_mbps": "Mean error (Mbps)", "within_25pct": "Within 25%"})
+        st.dataframe(comp, hide_index=True, width="stretch", column_config={
+            "Mean error (Mbps)": st.column_config.NumberColumn(format="%.1f"), "Within 25%": st.column_config.NumberColumn(format="%.2f")})
+        st.caption(f"Each area has only ~30 noisy quarters, so one model learned across all areas beats a model per area. "
+                   f"The \"likely A to B\" range covered the real speed for {sp['range_coverage']:.0%} of test areas.")
+
+        st.markdown("##### 2. Classic time-series models (ARIMA and ETS) against machine learning")
+        plain(f'ARIMA and ETS are the textbook ways to forecast a series over time. Each one was fitted to every area\'s own '
+              f'past speeds and asked the same three questions. ROC-AUC scores how well a model ranks areas from most to least '
+              f'likely (0.5 = coin toss, 1 = perfect); median error is the typical Mbps miss. The ML model scores higher and '
+              f'misses less, so it gives the main answers; ARIMA is still shown as a "second opinion" (the purple dashed line '
+              f'on each town\'s chart).')
+        qrows = []
+        for k_, rows_ in tsm["questions"].items():
+            qrows.append({"Question": QUESTION_UI[k_]["short"],
+                          "ARIMA accuracy": rows_["ARIMA (per area)"]["accuracy"], "ARIMA ROC-AUC": rows_["ARIMA (per area)"]["auc"],
+                          "ETS ROC-AUC": rows_["ETS (per area)"]["auc"], "Chosen ML model ROC-AUC": rows_["Chosen ML model"]["auc"]})
+        t1, t2 = st.columns(2)
+        t1.dataframe(pd.DataFrame(qrows), hide_index=True, width="stretch",
+                     column_config={c: st.column_config.NumberColumn(format="%.3f") for c in
+                                    ["ARIMA accuracy", "ARIMA ROC-AUC", "ETS ROC-AUC", "Chosen ML model ROC-AUC"]})
+        cover = {"Global LightGBM": sp["range_coverage"]}
+        srows = [{"Speed forecast": nm, "Mean error (Mbps)": f"{v['mae_mbps']:.1f}", "Median error (Mbps)": f"{v['median_ae_mbps']:.1f}",
+                  "80% range covered": (f"{v.get('range_coverage', cover.get(nm)):.2f}" if v.get("range_coverage", cover.get(nm)) is not None else "n/a")}
+                 for nm, v in tsm["speed"].items()]
+        t2.dataframe(pd.DataFrame(srows), hide_index=True, width="stretch")
+        top_order = max(tsm["orders"], key=tsm["orders"].get) if tsm["orders"] else ""
+        st.caption(f"ARIMA(p,1,q) with drift is fitted to each area's own quarterly log speed; the order is chosen per area by AIC "
+                   f"(most common {top_order}). ETS is exponential smoothing with a damped trend. Their forecast distributions give the "
+                   f"same three answers. Compared on the same {tsm['n_areas']:,} test areas with at least 8 quarters of history. "
+                   f"Per-area models sometimes extrapolate a short noisy trend far too far (large mean error, normal median error).")
+
+        st.markdown("##### 3. Town centres: are the models just as good on the places the app shows?")
+        plain(f'the models were tested on thousands of areas, but the app shows only each town\'s centre (the ~2.4 km area '
+              f'nearest the town). This table scores them on those {cen["test_rows"]} town-centre forecasts alone. It also tried '
+              f'training new models on town centres only: they were not better, because they learn from far fewer examples, so '
+              f'the app keeps the models trained on every area (the first row).')
+        crow = []
+        for nm in cen["questions"]["speed_up"]:
+            row = {"Model": nm}
+            for k_, res in cen["questions"].items():
+                row[f"{QUESTION_UI[k_]['short']}: accuracy"] = res[nm]["accuracy"]
+                row[f"{QUESTION_UI[k_]['short']}: ROC-AUC"] = res[nm]["auc"]
+            crow.append(row)
+        st.dataframe(pd.DataFrame(crow), hide_index=True, width="stretch",
+                     column_config={c: st.column_config.NumberColumn(format="%.3f") for c in crow[0] if c != "Model"})
+        st.caption(f"Scored on {cen['test_rows']} town-centre test forecasts. Models retrained on town centres alone "
+                   f"({cen['train_rows']:,} rows instead of {cen['all_area_train_rows']:,}) did not do better.")
+
+        st.markdown(f"##### 4. Model choice, tuning, significance and limits ({QUESTION_UI[hq]['short'].lower()})")
+        plain('why these model types were chosen, how their settings were tuned, the statistical tests showing the gain is '
+              'real and not luck, and what the forecasts cannot tell you. The figures follow the Question chosen above.')
         st.markdown(f"""
 - **Why gradient boosting (LightGBM, CatBoost):** handles missing history, non-linear effects and interactions such as
   "slow area next to a fast neighbourhood"; CatBoost uses district and province as categories directly.
