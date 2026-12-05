@@ -1,10 +1,10 @@
 # Network Future LK
 
-**A next-year internet report card for every ~2.4 km area of Sri Lanka**, built from 8 years of public Ookla
+**A next-year internet report card for 77 towns of Sri Lanka, read at each town's centre**, built from 8 years of public Ookla
 speed-test data with classical machine learning and time-series models (CM3720 coursework). No neural networks or
 deep learning are used.
 
-- **Live app:** _link added after deployment_
+- **Live app:** https://network-future-prediction-ml-assignment-bandarakkmn.streamlit.app/
 - **Dataset (Kaggle):** https://www.kaggle.com/datasets/kavindamihiran/network-future-lk
 - **Data card:** [data_card.md](data_card.md)
 
@@ -14,20 +14,22 @@ Speed maps show how the internet is **today**. People and planners have to decid
 - a small business or freelancer choosing a location;
 - an internet provider or the regulator (TRCSL) deciding where to upgrade first.
 
-No one tells them what an area's internet will be like a year from now. Sri Lanka's digital divide makes this
+No one tells them what a town's internet will be like a year from now. Sri Lanka's digital divide makes this
 matter more:
 - Uva, Sabaragamuwa and Central are the slowest provinces.
 - Areas within 30 km of Colombo were 1.40× faster than areas 150 km or more away in 2026, up from 1.07× in 2021.
 
 ## The solution
-For every area with reliable data, the app forecasts one year ahead and answers three plain questions. Each answer
-has a confidence level that was checked against what really happened.
+The models forecast one year ahead for every ~2.4 km area with reliable data and answer three plain questions. Each
+answer has a confidence level that was checked against what really happened. To keep the app simple, **each town is
+shown by its centre only**: the ~2.4 km area nearest the town's point (77 towns, for mobile and for fixed broadband).
+The table below scores every test area; the town-centre results follow it.
 
 | Question | Who it helps | Deployed model: accuracy (ROC-AUC) | Logistic Regression baseline | Simple rule / always the common answer | Right when "High confidence" |
 |---|---|---|---|---|---|
 | Will download speed go up? | Households, students | **75.6% (0.777)** | 74.9% (0.764) | 69.5% | 88.8% (36% of areas) |
 | Will upload be 10 Mbps or more (video calls, working from home)? | Remote workers, businesses | **79.3% (0.869)** | 79.0% (0.856) | 75.7% | 92.7% (55% of areas) |
-| Will the area be among Sri Lanka's slowest 20%? | Internet providers, TRCSL | **84.4% (0.865)** | 84.0% (0.859) | 80.1% | priority list: 89% of the top 100 are right (today's speed alone: 75%) |
+| Will the area be among Sri Lanka's slowest 20%? | Internet providers, TRCSL | **84.4% (0.865)** | 84.0% (0.859) | 80.1% | top 100 areas by risk: 89% are right (today's speed alone: 75%) |
 
 The deployed model for all three questions is a **soft voting ensemble** of Logistic Regression, LightGBM and
 CatBoost. It was chosen by the rolling backtest from the complex models only.
@@ -35,16 +37,29 @@ CatBoost. It was chosen by the rolling backtest from the complex models only.
 The slowest-20% question needs a note. Only 1 area in 5 is a "yes", so plain accuracy flatters it, and its real
 strength is ranking. The app therefore uses it as a ranked **priority list**.
 
+**Town centres (what the app shows).** The same deployed models, scored only on the 292 test forecasts for town
+centres (`src/town_centres.py`):
+
+| Question | Accuracy | ROC-AUC |
+|---|---|---|
+| Will download speed go up? | 79.8% | 0.803 |
+| Will upload be 10 Mbps or more? | 81.8% | 0.829 |
+| Among the slowest 20%? | 94.9% | 0.877 |
+
+Retraining the same model types on town centres only (2,774 training rows instead of 18,358) did not help: the
+centre-only soft voting ensemble scored ROC-AUC 0.794, 0.805 and 0.848. So the app keeps the models trained on every
+area, which learn from far more data, and simply reads their forecast at each town's centre.
+
 The app also gives:
 - **A rough speed figure:** "about X Mbps, likely A to B", where the range is calibrated to contain the real speed
   80% of the time.
-- **A time-series forecast:** an ARIMA model fitted to that area's own history (see below).
+- **A time-series forecast:** an ARIMA model fitted to the town centre's own history (see below).
 
 **App tabs:**
-- **Map:** towns as points; pick a town and its areas light up, each with a report card and history chart.
-- **Try it yourself:** enter your own speed-test numbers and the trained models predict live, including a live
-  ARIMA refit.
-- **Priority list.**
+- **Map:** each town is one point, coloured by its centre's forecast; pick a town for its report card and history chart.
+- **Try it yourself:** start from a town centre's real numbers, enter your own speed-test results, and the trained
+  models predict live, including a live ARIMA refit.
+- **Priority list:** towns ranked by the chance that their centre is among the slowest 20% next year.
 - **Insights.**
 - **How it works.**
 
@@ -108,8 +123,8 @@ compared with the ML ensemble on the same 3,038 test areas with at least 8 quart
 
 Each area has only ~30 short, noisy quarters. A model per area sometimes extrapolates a noisy trend too far, while one
 model learned across all areas, with neighbourhood and national context, is more accurate. The app still shows the
-ARIMA forecast for every area: a purple dashed line with an 80% band on the area chart, and a live refit in "Try it
-yourself".
+ARIMA forecast for every town centre: a purple dashed line with an 80% band on the town chart, and a live refit in
+"Try it yourself".
 
 ## What the data shows
 Each pattern below comes with a statistical test, computed by `src/insights.py`:
@@ -138,8 +153,9 @@ python src/collect_context.py     # boundaries, towns, elevation
 python src/build_panel.py         # areas, time-series features, targets -> data/processed/
 python src/insights.py            # national patterns + figures
 python src/train.py               # tuning, backtest, test, significance, ablation -> models/, report/metrics.json
+python src/town_centres.py        # the models scored on town centres only -> report/centre_metrics.json
 python src/time_series.py         # ARIMA and ETS per area -> report/ts_metrics.json, app/data/
-python src/forecast.py            # next-year forecasts -> app/data/
+python src/forecast.py            # next-year forecasts, one centre per town -> app/data/
 streamlit run app/streamlit_app.py
 ```
 The app needs only `app/requirements.txt`. It reads the precomputed forecasts and uses the saved models for live
@@ -149,12 +165,13 @@ predictions.
 ```
 src/collect_ookla.py     download Sri Lanka's Ookla tiles with HTTP range requests
 src/collect_context.py   districts/provinces (geoBoundaries), towns (GeoNames), elevation (OpenTopoData)
-src/geo.py               quadkeys, distances, region and nearest-town lookup
+src/geo.py               quadkeys, distances, region, nearest-town and town-centre lookup
 src/build_panel.py       2.4 km areas, 55 model features (incl. time-series windows), three next-year targets
 src/train.py             baselines, ensembles, stacking, Optuna tuning, backtest, test, significance, ablation
 src/predictor.py         shared prediction code (forecasts and the app's live predictions)
 src/time_series.py       ARIMA and ETS per area, evaluation and forecasts
-src/forecast.py          forecasts for the latest quarter, town summaries, app data
+src/town_centres.py      town-centre test results, and a check of models retrained on centres only
+src/forecast.py          forecasts for the latest quarter, each town's centre area, app data
 src/insights.py          national patterns with statistical tests, report figures
 app/streamlit_app.py     the web app
 kaggle/                  run the training on Kaggle
@@ -163,10 +180,20 @@ report/                  metrics, figures, report
 ```
 
 ## Data and credits
-- Speedtest by Ookla Global Fixed and Mobile Network Performance Maps. Based on analysis by Ookla of Speedtest
-  Intelligence data. [Ookla Open Data](https://github.com/teamookla/ookla-open-data), CC BY-NC-SA 4.0.
-  Non-commercial use only.
-- Towns: [GeoNames](https://www.geonames.org), CC BY 4.0.
-- Boundaries: [geoBoundaries](https://www.geoboundaries.org), CC BY 4.0.
-- Elevation: SRTM 90 m via [OpenTopoData](https://www.opentopodata.org).
-- Libraries: scikit-learn, LightGBM, CatBoost, Optuna, statsmodels, pandas, Streamlit, Plotly.
+| Source | What was used | Link | Downloaded from | Licence |
+|---|---|---|---|---|
+| Ookla Open Data (Speedtest by Ookla Global Fixed and Mobile Network Performance Maps) | Quarterly speed-test tiles, 2019 Q1 to 2026 Q3 | https://github.com/teamookla/ookla-open-data | https://ookla-open-data.s3.amazonaws.com/parquet/performance | CC BY-NC-SA 4.0 |
+| GeoNames, Sri Lanka gazetteer | 79 towns | https://www.geonames.org | https://download.geonames.org/export/dump/LK.zip | CC BY 4.0 |
+| geoBoundaries, LKA ADM1/ADM2 | Province and district boundaries | https://www.geoboundaries.org | https://www.geoboundaries.org/api/current/gbOpen/LKA/ | CC BY 4.0 |
+| OpenTopoData, SRTM 90 m | Elevation of each cell | https://www.opentopodata.org | https://api.opentopodata.org/v1/srtm90m | Public domain |
+
+Speedtest by Ookla Global Fixed and Mobile Network Performance Maps. Based on analysis by Ookla of Speedtest
+Intelligence data. Non-commercial use only.
+
+Published by this project:
+- Final dataset: https://www.kaggle.com/datasets/kavindamihiran/network-future-lk
+- Training inputs: https://www.kaggle.com/datasets/kavindamihiran/network-future-lk-inputs
+- Training notebook: https://www.kaggle.com/code/kavindamihiran/network-future-lk-training
+- Live app: https://network-future-prediction-ml-assignment-bandarakkmn.streamlit.app/
+
+Libraries: scikit-learn, LightGBM, CatBoost, Optuna, statsmodels, pandas, Streamlit, Plotly.

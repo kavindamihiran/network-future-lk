@@ -2,12 +2,12 @@
 
 Uses the latest quarter in the data (e.g. 2026 Q3) and forecasts the same quarter one year later.
 Each area gets the three report-card answers with a confidence band, plus a rough speed range.
-Areas are also summarised by their nearest town, so the map can show town points.
+Each town is represented by its centre area (the area nearest the town's point); the app shows only these.
 
-Input : data/processed/areas_all.parquet, models/*, report/metrics.json
-Output: app/data/areas.parquet     one row per forecast area (with square corners for the map)
-        app/data/towns.parquet     one row per town and network type
-        app/data/history.parquet   quarterly speed of each forecast area (for the area chart)
+Input : data/processed/areas_all.parquet, models/*, report/metrics.json, report/centre_metrics.json
+Output: app/data/areas.parquet     one row per forecast area
+        app/data/towns.parquet     one row per town and network type: the town's centre area
+        app/data/history.parquet   quarterly speed of each forecast area (for the town chart)
         app/data/national.parquet  national quarterly speed per network type
         app/data/meta.json         dates, model names and headline test results
 Usage : python src/forecast.py
@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from build_panel import HORIZON, MIN_TESTS
-from geo import load_towns, quadkey_bounds
+from geo import load_towns, town_centres
 from predictor import CAT, NUM, Predictor
 from train import NAMES, quarter_name
 
@@ -46,30 +46,19 @@ def main() -> None:
     now[["net_type", "quadkey", "town", "down_mbps", "up_mbps", "tests"] + [c for c in NUM + CAT if c not in ("tests",)]] \
         .to_parquet(APP / "features_latest.parquet", index=False)
 
-    b = np.array([quadkey_bounds(q) for q in now["quadkey"]])
-    now["west"], now["south"], now["east"], now["north"] = b.T
-    keep = ["net_type", "quadkey", "lat", "lon", "west", "south", "east", "north", "district", "province", "town", "town_km",
+    keep = ["net_type", "quadkey", "lat", "lon", "district", "province", "town", "town_km",
             "tests", "down_mbps", "up_mbps", "lat_ms", "speed_rank", "speed_q10", "speed_q50", "speed_q90", "likely_up"] + \
            [c for c in now.columns if c.startswith(("p_", "conf_"))]
     areas = now[keep].copy()
     areas.to_parquet(APP / "areas.parquet", index=False)
 
-    # town summaries (per network type and for both together)
+    # one row per town and network: the town's centre area (the area nearest the town's point) stands for the town
     towns = load_towns().set_index("town")
-    rows = []
-    for net in ("fixed", "mobile", "all"):
-        d = areas if net == "all" else areas[areas["net_type"] == net]
-        for town, g in d.groupby("town"):
-            rows.append(dict(town=town, net_type=net, lat=towns.loc[town, "lat"], lon=towns.loc[town, "lon"],
-                             population=int(towns.loc[town, "population"]), district=g["district"].mode().iat[0],
-                             areas=len(g), median_km=float(g["town_km"].median()),
-                             speed_now=float(g["down_mbps"].median()), speed_next=float(g["speed_q50"].median()),
-                             upload_now=float(g["up_mbps"].median()),
-                             share_speed_up=float(g["likely_up"].mean()),
-                             share_upload_ok=float((g["p_upload_ok"] >= .5).mean()),
-                             n_slowest20=int((g["p_slowest20"] >= .5).sum()),
-                             mean_p_slowest20=float(g["p_slowest20"].mean())))
-    pd.DataFrame(rows).to_parquet(APP / "towns.parquet", index=False)
+    tc = town_centres(areas).rename(columns={"lat": "area_lat", "lon": "area_lon", "town_km": "centre_km"})
+    tc.insert(1, "lat", tc["town"].map(towns["lat"]))
+    tc.insert(2, "lon", tc["town"].map(towns["lon"]))
+    tc.insert(3, "population", tc["town"].map(towns["population"]).astype(int))
+    tc.to_parquet(APP / "towns.parquet", index=False)
 
     keys = areas[["net_type", "quadkey"]]
     hist = allq.merge(keys, on=["net_type", "quadkey"])[["net_type", "quadkey", "t", "down_mbps", "up_mbps", "tests"]]
@@ -97,7 +86,8 @@ def main() -> None:
                          stack_weights=m["stack_weights"], tuned=m["tuned"])
     meta = dict(latest=quarter_name(T), target=quarter_name(T + HORIZON), first=quarter_name(int(allq["t"].min())),
                 areas=len(areas), towns=int(areas["town"].nunique()), min_tests=MIN_TESTS,
-                questions=head, speed=metrics["speed_forecast"], data=metrics["data"])
+                questions=head, speed=metrics["speed_forecast"], data=metrics["data"],
+                centres=json.load(open(ROOT / "report" / "centre_metrics.json")))
     json.dump(meta, open(APP / "meta.json", "w"), indent=1, default=float)
     print(f"saved app/data: {len(areas)} areas, {areas['town'].nunique()} towns")
 

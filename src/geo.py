@@ -84,3 +84,8 @@ def nearest_town(lat: np.ndarray, lon: np.ndarray, towns: pd.DataFrame | None = 
                      towns["lat"].values[None, :], towns["lon"].values[None, :])
     i = d.argmin(axis=1)
     return towns["town"].values[i], d[np.arange(len(i)), i]
+
+
+def town_centres(d: pd.DataFrame, by: tuple = ("net_type", "town")) -> pd.DataFrame:
+    """Each town's centre area: per group, the area nearest the town's point (smallest town_km)."""
+    return d.loc[d.groupby(list(by))["town_km"].idxmin()]

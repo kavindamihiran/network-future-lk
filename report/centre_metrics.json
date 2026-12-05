@@ -1,0 +1,74 @@
+{
+ "train_rows": 2774,
+ "test_rows": 292,
+ "all_area_train_rows": 18358,
+ "all_area_test_rows": 3043,
+ "questions": {
+  "speed_up": {
+   "Deployed model (trained on all areas)": {
+    "accuracy": 0.797945205479452,
+    "auc": 0.8034494195688225
+   },
+   "Logistic Regression (baseline) (centres only)": {
+    "accuracy": 0.7602739726027398,
+    "auc": 0.7613930348258707
+   },
+   "LightGBM (centres only)": {
+    "accuracy": 0.7568493150684932,
+    "auc": 0.8072968490878939
+   },
+   "CatBoost (centres only)": {
+    "accuracy": 0.7636986301369864,
+    "auc": 0.7714759535655058
+   },
+   "Soft voting ensemble (centres only)": {
+    "accuracy": 0.7705479452054794,
+    "auc": 0.7943615257048093
+   }
+  },
+  "upload_ok": {
+   "Deployed model (trained on all areas)": {
+    "accuracy": 0.8184931506849316,
+    "auc": 0.829001367989056
+   },
+   "Logistic Regression (baseline) (centres only)": {
+    "accuracy": 0.8253424657534246,
+    "auc": 0.7781577747378021
+   },
+   "LightGBM (centres only)": {
+    "accuracy": 0.815068493150685,
+    "auc": 0.822047423620611
+   },
+   "CatBoost (centres only)": {
+    "accuracy": 0.821917808219178,
+    "auc": 0.8072275421796625
+   },
+   "Soft voting ensemble (centres only)": {
+    "accuracy": 0.8287671232876712,
+    "auc": 0.8054035567715457
+   }
+  },
+  "slowest20": {
+   "Deployed model (trained on all areas)": {
+    "accuracy": 0.9486301369863014,
+    "auc": 0.8765851449275364
+   },
+   "Logistic Regression (baseline) (centres only)": {
+    "accuracy": 0.9383561643835616,
+    "auc": 0.8482789855072463
+   },
+   "LightGBM (centres only)": {
+    "accuracy": 0.9554794520547946,
+    "auc": 0.8428442028985508
+   },
+   "CatBoost (centres only)": {
+    "accuracy": 0.9486301369863014,
+    "auc": 0.8462409420289855
+   },
+   "Soft voting ensemble (centres only)": {
+    "accuracy": 0.9554794520547946,
+    "auc": 0.848052536231884
+   }
+  }
+ }
+}

@@ -78,6 +78,7 @@ case "${1:-app}" in
         need_full
         step insights.py
         step train.py
+        step town_centres.py
         step forecast.py
         say "Done. Start the app with ./run.sh"
         ;;
@@ -88,6 +89,7 @@ case "${1:-app}" in
         step build_panel.py
         step insights.py
         step train.py
+        step town_centres.py
         step forecast.py
         say "Done. Start the app with ./run.sh"
         ;;
