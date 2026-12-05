@@ -107,10 +107,16 @@ def ts_html(mean_log: float, se_log: float, last_mbps: float, order: str, note: 
     q50, q10, q90 = np.expm1(mean_log), np.expm1(mean_log - z * se_log), np.expm1(mean_log + z * se_log)
     from scipy.stats import norm
     p_up = 1 - norm.cdf((np.log1p(last_mbps) - mean_log) / max(se_log, 1e-3))
+    lv, cov, mae = arima_conf()
+    bg, fg = PILL_COLORS[lv]
     return (f'<div class="nf-row" style="border-top:1px dashed {LINE};margin-top:4px">{icon("speed", "#7c3aed", 20)}'
             f'<div class="nf-q">Second opinion: download about {q50:.0f} Mbps in {meta["target"]}'
             f'<small>ARIMA{order}, a simpler model that looks only at this town centre\'s own past speeds{note}. '
-            f'80% likely between {q10:.0f} and {q90:.0f} Mbps; chance download goes up {pct(p_up)}</small></div></div>')
+            f'Likely between {q10:.0f} and {q90:.0f} Mbps; chance download goes up {pct(p_up)}. In testing its '
+            f'"80%" range held the real speed only {cov:.0%} of the time (typical error {mae:.0f} Mbps), so trust the main '
+            f'forecast above first.</small></div>'
+            f'<span class="nf-pill" style="background:{bg};color:{fg};text-align:center;line-height:1.25">{lv} confidence'
+            f'<br><span style="font-weight:400">range held {cov:.0%}</span></span></div>')
 
 
 def pct(p: float) -> str:
@@ -159,21 +165,77 @@ def use_for(mbps: float) -> str:
     return "Very fast: heavy use by a whole household"
 
 
-def band_accuracy(key: str, band: str):
-    for c in Q[key]["confidence"]:
-        if c["band"] == band:
-            return c["accuracy"]
-    return None
+PILL_COLORS = {"High": ("#dcfce7", "#166534"), "Medium": ("#fef3c7", "#92400e"), "Low": ("#f1f5f9", "#475569")}
+MIN_LIFT = 0.05  # accuracy counts as good only if it beats "always give the usual answer" by 5+ points
 
 
-def pill(band: str, key: str) -> str:
-    colors = {"High": ("#dcfce7", "#166534"), "Medium": ("#fef3c7", "#92400e"), "Low": ("#f1f5f9", "#475569")}
-    bg, fg = colors[band]
-    acc = band_accuracy(key, band)
-    tip = f"{band}-confidence answers to this question were right {acc:.0%} of the time in testing" if acc else ""
-    right = f"<br><span style='font-weight:400'>{acc:.0%} right in tests</span>" if acc else ""
-    return (f'<span class="nf-pill" style="background:{bg};color:{fg};text-align:center;line-height:1.25" title="{tip}">'
-            f'{band} confidence{right}</span>')
+def level_of(pct: float) -> str:
+    pct = round(pct, 2)  # judge the figure the user sees
+    return "High" if pct >= 0.80 else "Medium" if pct >= 0.65 else "Low"
+
+
+RARE = 0.25  # an outcome rarer than this makes plain accuracy misleading
+
+
+def confidence(key: str, band: str, p: float) -> tuple[str, float, str, str]:
+    """(level, value, short label, full explanation) for one yes/no answer, from the most meaningful test result.
+
+    Common outcomes: accuracy, when answers this sure beat always giving the usual answer by MIN_LIFT; otherwise the
+    stricter balanced accuracy. Rare outcomes (slowest 20%): accuracy is inflated by the many easy "no"s, so a "yes"
+    shows its precision (how often such a flag came true) and a "no" shows how often such a "no" turned out wrong,
+    each against the usual rate."""
+    q = Q[key]
+    c = next((c for c in q["confidence"] if c["band"] == band), None)
+    if c is None:
+        return "Low", float("nan"), "", "not tested"
+    base = (q.get("outcome") or {}).get("base_rate")
+    if base is not None and min(base, 1 - base) < RARE and c.get("yes_precision") is not None:
+        if p >= .5:
+            v = c["yes_precision"]
+            return (level_of(v), v, "precision", f"precision: {v:.0%} of answers like this came true in testing, "
+                    f"against {base:.0%} for any area")
+        v = c["no_missed"]
+        lv = "High" if v <= base / 3 else "Medium" if v <= base * 2 / 3 else "Low"
+        return (lv, v, "missed", f"{v:.0%} of answers like this turned out wrong in testing, against {base:.0%} "
+                f"for any area")
+    acc, maj = c["accuracy"], c["majority_in_band"]
+    if acc - maj >= MIN_LIFT:
+        return level_of(acc), acc, "right in tests", f"right {acc:.0%} of the time in testing"
+    bal = min(q["test"][q["model"]]["balanced_accuracy"], acc)
+    return (level_of(bal), bal, "balanced accuracy", f"balanced accuracy {bal:.0%} in testing (accuracy here mostly "
+            f"came from the usual answer)")
+
+
+def conf_text(key: str, band: str, p: float) -> str:
+    lv, _, _, long = confidence(key, band, p)
+    return f"{lv}: {long}"
+
+
+def pill(band: str, key: str, p: float) -> str:
+    lv, val, short, long = confidence(key, band, p)
+    bg, fg = PILL_COLORS[lv]
+    num = f"<br><span style='font-weight:400'>{val:.0%} {short}</span>" if np.isfinite(val) else ""
+    return (f'<span class="nf-pill" style="background:{bg};color:{fg};text-align:center;line-height:1.25" title="{long}">'
+            f'{lv} confidence{num}</span>')
+
+
+SP = meta["speed"]
+
+
+def speed_conf_html() -> str:
+    """Confidence for the ML speed figure: the tested coverage of its range and its typical error."""
+    cov, ape = SP["range_coverage"], SP["model"]["median_ape"]
+    lv = level_of(cov)
+    bg, fg = PILL_COLORS[lv]
+    return (f'<p style="margin:0 0 4px 0"><span class="nf-pill" style="background:{bg};color:{fg}">{lv} confidence &middot; '
+            f'range held {cov:.0%}</span> <span class="nf-muted">In testing the "likely" range held the real speed for '
+            f'{cov:.0%} of areas; the "about" figure was typically off by {ape:.0%}.</span></p>')
+
+
+def arima_conf() -> tuple[str, float, float]:
+    a = tsm["speed"].get("ARIMA (per area)", {})
+    cov = a.get("range_coverage", float("nan"))
+    return (level_of(cov) if np.isfinite(cov) else "Low"), cov, a.get("median_ae_mbps", float("nan"))
 
 
 def answer_html(k: str, p: float, conf: str, q50: float, down_now: float, up_now: float,
@@ -193,7 +255,7 @@ def answer_html(k: str, p: float, conf: str, q50: float, down_now: float, up_now
         detail = f"{up_now:.0f} Mbps now; {ui['chance']} by {meta['target']}: {pct(p)}{was} (no Mbps forecast for upload)"
     else:
         detail = f"slowest 20% {SLOWEST_MEANS}; chance in {meta['target']}: {pct(p)}{was}"
-    return f'<div class="nf-row">{mark}<div class="nf-q">{txt}<small>{detail}</small></div>{pill(conf, k)}</div>'
+    return f'<div class="nf-row">{mark}<div class="nf-q">{txt}<small>{detail}</small></div>{pill(conf, k, p)}</div>'
 
 
 def colour_for(key: str, p: float) -> float:
@@ -232,14 +294,15 @@ with tab_map:
         hover = "<b>%{text}</b><br>area average upload now %{customdata[2]:.0f} Mbps<br>"
     else:
         hover = f"<b>%{{text}}</b><br>area average download now %{{customdata[0]:.0f}} Mbps, about %{{customdata[1]:.0f}} in {meta['target']}<br>"
-    hover += f"{qi['chance']}: %{{customdata[3]}}<extra></extra>"
+    hover += f"{qi['chance']}: %{{customdata[3]}}<br>confidence %{{customdata[4]}}<extra></extra>"
     fig = go.Figure()
     fig.add_trace(go.Scattermap(
         lat=tw["lat"], lon=tw["lon"], mode="markers+text", text=tw["town"], textposition="top center",
         textfont=dict(size=10, color="#334155"),
         marker=dict(size=11 + 16 * np.sqrt(tw["population"] / tw["population"].max()), color=[colour_for(qkey, v) for v in p],
                     colorscale=SCALE, cmin=0, cmax=1, opacity=0.9),
-        customdata=list(zip(tw["down_mbps"], tw["speed_q50"], tw["up_mbps"], [pct(v) for v in p])),
+        customdata=list(zip(tw["down_mbps"], tw["speed_q50"], tw["up_mbps"], [pct(v) for v in p],
+                            [conf_text(qkey, b, v) for b, v in zip(tw[f"conf_{qkey}"], p)])),
         hovertemplate=hover,
         selected=dict(marker=dict(opacity=0.9)), unselected=dict(marker=dict(opacity=0.9))))
     if town == "All of Sri Lanka":
@@ -280,7 +343,8 @@ with tab_map:
                 else:
                     now = lambda r: f"download now {r.down_mbps:.0f} Mbps, about {r.speed_q50:.0f} in {meta['target']}"  # noqa: E731
                 return "".join(f'<div class="nf-row"><div class="nf-q">{r.town}<small>{now(r)}</small></div>'
-                               f'<b>{pct(getattr(r, "p_" + qkey))}</b></div>' for r in d.itertuples())
+                               f'<b>{pct(getattr(r, "p_" + qkey))}</b>{pill(getattr(r, "conf_" + qkey), qkey, getattr(r, "p_" + qkey))}</div>'
+                               for r in d.itertuples())
             if qkey == "upload_up":
                 stats = (f'<div><span class="nf-muted">Typical town\'s upload now ({meta["latest"]})</span>'
                          f'<div class="nf-big">{tw["up_mbps"].median():.0f} Mbps</div></div>')
@@ -291,10 +355,11 @@ with tab_map:
                          f'<div class="nf-big" style="color:#0f766e">about {tw["speed_q50"].median():.0f} Mbps</div></div>')
             st.markdown(f"""<div class="nf-card"><h3>{icon("pin", "#0f766e")} Sri Lanka, {NET_LABEL[net].lower()}</h3>
 <div style="display:flex;gap:24px;margin:8px 0">{stats}</div>
-<p class="nf-muted" style="margin:0">{int(yes.sum())} of {len(tw)} {qi["town_text"]} by {meta["target"]}.</p></div>
+<p class="nf-muted" style="margin:0">{int(yes.sum())} of {len(tw)} {qi["town_text"]} by {meta["target"]}.</p>{"" if qkey == "upload_up" else speed_conf_html()}</div>
 <div class="nf-card"><h3 style="color:{GOOD}">{qi["top"]}</h3>{town_rows(best)}
 <h3 style="color:{BAD};margin-top:14px">{qi["bottom"]}</h3>{town_rows(worst)}
-<p class="nf-muted" style="margin:8px 0 0 0">Percent = {qi["chance"]} by {meta["target"]}.</p></div>""", unsafe_allow_html=True)
+<p class="nf-muted" style="margin:8px 0 0 0">Percent = {qi["chance"]} by {meta["target"]}. Confidence = how answers
+like this did in testing; no forecast is certain.</p></div>""", unsafe_allow_html=True)
         else:
             r = tw[tw["town"] == town].iloc[0]
             where = "at the town centre" if r["centre_km"] < 1.5 else f"nearest measured area, {r['centre_km']:.0f} km from the centre"
@@ -323,13 +388,14 @@ with tab_map:
                          + stat(f"Slowest 20% in {meta['target']}", f"{pct(p_)} chance",
                                 f"Slowest 20% now = under {cut_now:.0f} Mbps download", BAD if p_ >= .5 else GOOD))
                 extra = (f'<p class="nf-muted" style="margin:2px 0 6px 0">Download forecast for {meta["target"]}: about '
-                         f'{r["speed_q50"]:.0f} Mbps (80% likely between {r["speed_q10"]:.0f} and {r["speed_q90"]:.0f}).</p>')
+                         f'{r["speed_q50"]:.0f} Mbps (likely between {r["speed_q10"]:.0f} and {r["speed_q90"]:.0f}).</p>'
+                         + speed_conf_html())
             else:
                 stats = (stat(f"Area average download now ({meta['latest']})", f"{r['down_mbps']:.0f} Mbps",
                               f"{AREA_AVG_NOTE} Upload {r['up_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
                          + stat(f"Download in {meta['target']} (forecast)", f"about {r['speed_q50']:.0f} Mbps",
-                                f"80% likely between {r['speed_q10']:.0f} and {r['speed_q90']:.0f} Mbps", "#0f766e"))
-                extra = (f'<p class="nf-muted" style="margin:2px 0 6px 0">That download speed is good for: '
+                                f"likely between {r['speed_q10']:.0f} and {r['speed_q90']:.0f} Mbps", "#0f766e"))
+                extra = (speed_conf_html() + f'<p class="nf-muted" style="margin:2px 0 6px 0">That download speed is good for: '
                          f'{use_for(r["speed_q50"])}</p>')
             ans = {k: answer_html(k, r[f"p_{k}"], r[f"conf_{k}"], r["speed_q50"], r["down_mbps"], r["up_mbps"]) for k in QUESTION_UI}
             others = "".join(ans[k] for k in QUESTION_UI if k != qkey)
@@ -361,7 +427,7 @@ with tab_map:
                 hf.add_trace(go.Scatter(x=[quarter_name(t) for t in h["t"]], y=h["down_mbps"], name=f"{town} download",
                                         mode="lines+markers", line=dict(color="#0f766e")))
                 hf.add_trace(go.Scatter(x=[meta["target"]] * 3, y=[r["speed_q10"], r["speed_q50"], r["speed_q90"]], mode="markers",
-                                        name=f"Forecast for {meta['target']} (80% range)",
+                                        name=f"Forecast for {meta['target']} (range held {SP['range_coverage']:.0%} in tests)",
                                         marker=dict(color=["#99f6e4", "#0f766e", "#99f6e4"], size=[8, 12, 8], symbol="diamond")))
                 if qkey == "speed_up" and has_ts:
                     xs = [quarter_name(T_LAST + i) for i in range(1, 5)]
@@ -369,7 +435,7 @@ with tab_map:
                     se_ = np.array([tsr[f"arima_se{i}"] for i in range(1, 5)])
                     hf.add_trace(go.Scatter(x=xs + xs[::-1], y=list(np.expm1(mean_ + 1.2816 * se_)) + list(np.expm1(mean_ - 1.2816 * se_))[::-1],
                                             fill="toself", fillcolor="rgba(124,58,237,0.12)", line=dict(width=0), hoverinfo="skip", mode="lines",
-                                            name="Second opinion (ARIMA) 80% range"))
+                                            name=f"Second opinion (ARIMA) range (held {arima_conf()[1]:.0%} in tests)"))
                     hf.add_trace(go.Scatter(x=[quarter_name(T_LAST)] + xs, y=[r["down_mbps"]] + list(np.expm1(mean_)),
                                             name="Second opinion (ARIMA)", mode="lines", line=dict(color="#7c3aed", dash="dash")))
                 y_title = "Download, Mbps"
@@ -385,11 +451,15 @@ with tab_map:
 # ------------------------------------------------------------------ tab 2: priority list
 with tab_list:
     cm = meta["centres"]["questions"]["slowest20"]["Deployed model (trained on all areas)"]
+    o20 = Q["slowest20"]["outcome"]
     st.markdown(f'<div class="nf-card"><h3>{icon("alert", BAD)} Where to upgrade first</h3>'
                 f'<p class="nf-muted" style="margin:0">Towns whose centre is most likely to be among Sri Lanka\'s slowest 20% in {meta["target"]} '
-                f'({SLOWEST_MEANS}). '
-                f'On town centres in testing, the model was right <b>{cm["accuracy"]:.0%}</b> of the time and ranked slow towns '
-                f'with ROC-AUC <b>{cm["auc"]:.2f}</b>.</p></div>', unsafe_allow_html=True)
+                f'({SLOWEST_MEANS}). Slow areas are rare (1 in 5), so plain accuracy flatters the model: saying "no" every time '
+                f'would already be right about {1 - o20["base_rate"]:.0%} of the time. The meaningful scores from testing: '
+                f'<b>precision {o20["precision"]:.0%}</b> (of the areas it flagged "at risk", this many really ended up in the slowest '
+                f'20%) and <b>recall {o20["recall"]:.0%}</b> (of the areas that really ended up there, it flagged this many). '
+                f'Ranking quality on town centres: ROC-AUC <b>{cm["auc"]:.2f}</b>. Use the list as an order of priority, '
+                f'not a guarantee.</p></div>', unsafe_allow_html=True)
     f1, f2 = st.columns(2)
     pnet = f1.segmented_control("Network ", ["all", "mobile", "fixed"], format_func=NET_LABEL.get, default="all") or "all"
     prov = f2.selectbox("Province", ["All provinces"] + sorted(towns["province"].unique()))
@@ -399,7 +469,8 @@ with tab_list:
         "Town": d["town"], "District": d["district"], "Network": d["net_type"].map(NET_LABEL),
         f"Download now, {meta['latest']} (Mbps)": d["down_mbps"].round(1),
         f"Download in {meta['target']}, about (Mbps)": d["speed_q50"].round(1),
-        "Chance of slowest 20%": (d["p_slowest20"] * 100).round(1), "Confidence": d["conf_slowest20"]})
+        "Chance of slowest 20%": (d["p_slowest20"] * 100).round(1),
+        "Confidence (from testing)": [conf_text("slowest20", b, v) for b, v in zip(d["conf_slowest20"], d["p_slowest20"])]})
     st.dataframe(show, hide_index=True, width="stretch", height=480,
                  column_config={"Chance of slowest 20%": st.column_config.ProgressColumn(format="%.1f%%", min_value=0, max_value=100)})
 
@@ -517,8 +588,9 @@ with tab_try:
 <div style="display:flex;gap:28px;margin:6px 0">
 <div><span class="nf-muted">Download now (your number)</span><div class="nf-big">{down_now:.0f} Mbps</div></div>
 <div><span class="nf-muted">Download in {meta["target"]} (forecast)</span><div class="nf-big" style="color:#0f766e">about {r["speed_q50"]:.0f} Mbps</div>
-<span class="nf-muted">80% likely between {r["speed_q10"]:.0f} and {r["speed_q90"]:.0f} Mbps (with the stored numbers: about {r0["speed_q50"]:.0f})</span></div></div>
-<p class="nf-muted" style="margin:2px 0 6px 0">That download speed is good for: {use_for(r["speed_q50"])}</p>{lines}
+<span class="nf-muted">likely between {r["speed_q10"]:.0f} and {r["speed_q90"]:.0f} Mbps (with the stored numbers: about {r0["speed_q50"]:.0f})</span></div></div>
+<p class="nf-muted" style="margin:2px 0 6px 0">That download speed is good for: {use_for(r["speed_q50"])}</p>
+{speed_conf_html()}{lines}
 {ts_html(*live_arima(tnet, tpl["quadkey"], tuple(inputs.get(k) for k in ("down_now", "down_3m", "down_6m", "down_1y"))), down_now,
          "", ", refitted to your numbers")}</div>""", unsafe_allow_html=True)
 
@@ -538,6 +610,19 @@ with tab_how:
                 f'LightGBM, CatBoost, voting and stacking ensembles as complex models. A 4-quarter gap between training outcomes and '
                 f'evaluated quarters keeps the future out of training.</p>', unsafe_allow_html=True)
 
+    st.markdown(f'''<div class="nf-card"><h3>{icon("info", "#0f766e")} How confidence is shown</h3>
+<p class="nf-muted" style="margin:0">No forecast is 100% certain, so every predicted number carries the most meaningful
+test result behind it. <b>Yes/no answers:</b> accuracy is shown when it is good, that is when answers this sure were right at
+least {MIN_LIFT:.0%} more often than always giving the usual answer; otherwise the stricter balanced accuracy. <b>Rare outcomes
+(slowest 20%):</b> accuracy is misleading, because saying "no" every time is already right about
+{1 - Q["slowest20"]["outcome"]["base_rate"]:.0%} of the time. So an "at risk" answer shows its <b>precision</b> (how often such
+flags came true; {Q["slowest20"]["outcome"]["precision"]:.0%} overall) and a "not at risk" answer shows how often such answers
+were <b>missed</b> (turned out slow after all), both against the usual {Q["slowest20"]["outcome"]["base_rate"]:.0%}. The model
+catches {Q["slowest20"]["outcome"]["recall"]:.0%} of the areas that really end up slowest 20% (<b>recall</b>), so a "no" is not a
+guarantee. <b>Speeds:</b> the "likely A to B" range held the real speed for {SP["range_coverage"]:.0%} of test areas, and the
+"about" figure was typically off by {SP["model"]["median_ape"]:.0%}. <b>ARIMA:</b> its range held only
+{arima_conf()[1]:.0%} of the time. High = 80%+, Medium = 65 to 80%, Low = under 65% (for misses: High = under a third of the usual rate).</p></div>''',
+                unsafe_allow_html=True)
     hq = st.segmented_control("Question", list(Q), format_func=lambda k: QUESTION_UI[k]["short"], default="speed_up", key="how_q") or "speed_up"
     q = Q[hq]
     order = ["Always the common answer", "Simple rule", "Logistic Regression (baseline)", "Decision Tree (baseline)",
