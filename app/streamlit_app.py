@@ -581,11 +581,15 @@ with tab_try:
         known = np.isfinite(base[k])
         start = base[k] if known else base["down_now" if k.startswith("down") else "up_now" if k.startswith("up") else k]
         box = cols[i] if i < 4 else mcols[i - 4]
-        val = box.number_input(lab, min_value=0.1, max_value=2000.0, value=float(round(start, 1)), step=1.0,
+        # limits wide enough for every stored value (busy town centres log thousands of tests a quarter);
+        # the starting value is kept inside them so a town never fails to open
+        hi = 1_000_000.0 if k == "tests_now" else 10_000.0
+        shown = float(np.clip(round(start, 1), 0.0, hi))
+        val = box.number_input(lab, min_value=0.0, max_value=hi, value=shown, step=1.0,
                                        format="%.1f", key=f"in_{k}_{tnet}_{ttown}",
                                        help=None if known else "No data for this quarter at this town's centre")
         # keep "unchanged" exactly equal to the stored value so the prediction matches the map
-        inputs[k] = base[k] if (known and abs(val - round(base[k], 1)) < 1e-9) else (None if (not known and abs(val - round(start, 1)) < 1e-9) else val)
+        inputs[k] = base[k] if (known and abs(val - shown) < 1e-9) else (None if (not known and abs(val - shown) < 1e-9) else val)
 
     P = get_predictor(model_version())
     ref = fnet["down_mbps"].values
