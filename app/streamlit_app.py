@@ -208,6 +208,8 @@ st.markdown(f'<div class="nf-head">{icon("logo", "#0f766e", 34)}<h1>Network Futu
             f'<p class="nf-sub">Your town\'s internet one year from now: forecasts for <b>{meta["target"]}</b> '
             f'from speed tests up to {meta["latest"]}.</p>', unsafe_allow_html=True)
 
+AREA_AVG_NOTE = "Average of all speed tests here, every provider and plan; your own plan's limit still applies."
+
 tab_map, tab_try, tab_list, tab_ins, tab_how = st.tabs(["Map", "Try it yourself", "Priority list", "Insights", "How it works"])
 
 # ------------------------------------------------------------------ tab 1: town map
@@ -227,9 +229,9 @@ with tab_map:
     p = tw[f"p_{qkey}"]
     # the hover follows the "Show" choice: upload figures for upload, download figures otherwise
     if qkey == "upload_up":
-        hover = "<b>%{text}</b><br>upload now %{customdata[2]:.0f} Mbps<br>"
+        hover = "<b>%{text}</b><br>area average upload now %{customdata[2]:.0f} Mbps<br>"
     else:
-        hover = f"<b>%{{text}}</b><br>download now %{{customdata[0]:.0f}} Mbps, about %{{customdata[1]:.0f}} in {meta['target']}<br>"
+        hover = f"<b>%{{text}}</b><br>area average download now %{{customdata[0]:.0f}} Mbps, about %{{customdata[1]:.0f}} in {meta['target']}<br>"
     hover += f"{qi['chance']}: %{{customdata[3]}}<extra></extra>"
     fig = go.Figure()
     fig.add_trace(go.Scattermap(
@@ -308,23 +310,23 @@ with tab_map:
             # the card follows the "Show" choice: its headline numbers, main answer and chart are about that question
             if qkey == "upload_up":
                 p_ = r["p_upload_up"]
-                stats = (stat(f"Upload now ({meta['latest']})", f"{r['up_mbps']:.0f} Mbps",
-                              f"Download now {r['down_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
+                stats = (stat(f"Area average upload now ({meta['latest']})", f"{r['up_mbps']:.0f} Mbps",
+                              f"{AREA_AVG_NOTE} Download {r['down_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
                          + stat(f"Upload in {meta['target']}", f"{pct(p_)} chance it goes up",
                                 "There is a chance for upload, not a speed forecast in Mbps", GOOD if p_ >= .5 else BAD))
                 extra = ""
             elif qkey == "slowest20":
                 cut_now = hn[(hn["t"] == T_LAST) & (hn["tests"] >= meta["min_tests"])]["down_mbps"].quantile(.2)
                 p_ = r["p_slowest20"]
-                stats = (stat(f"Download now ({meta['latest']})", f"{r['down_mbps']:.0f} Mbps",
+                stats = (stat(f"Area average download now ({meta['latest']})", f"{r['down_mbps']:.0f} Mbps",
                               f"Faster than {r['speed_rank']:.0%} of {NET_LABEL[net].lower()} areas")
                          + stat(f"Slowest 20% in {meta['target']}", f"{pct(p_)} chance",
                                 f"Slowest 20% now = under {cut_now:.0f} Mbps download", BAD if p_ >= .5 else GOOD))
                 extra = (f'<p class="nf-muted" style="margin:2px 0 6px 0">Download forecast for {meta["target"]}: about '
                          f'{r["speed_q50"]:.0f} Mbps (80% likely between {r["speed_q10"]:.0f} and {r["speed_q90"]:.0f}).</p>')
             else:
-                stats = (stat(f"Download now ({meta['latest']})", f"{r['down_mbps']:.0f} Mbps",
-                              f"Upload now {r['up_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
+                stats = (stat(f"Area average download now ({meta['latest']})", f"{r['down_mbps']:.0f} Mbps",
+                              f"{AREA_AVG_NOTE} Upload {r['up_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
                          + stat(f"Download in {meta['target']} (forecast)", f"about {r['speed_q50']:.0f} Mbps",
                                 f"80% likely between {r['speed_q10']:.0f} and {r['speed_q90']:.0f} Mbps", "#0f766e"))
                 extra = (f'<p class="nf-muted" style="margin:2px 0 6px 0">That download speed is good for: '
@@ -645,6 +647,8 @@ with tab_how:
 - **Significance:** more accurate than the simple rule (McNemar p = {q['p_vs_rule']:.1g}); ROC-AUC gain over Logistic Regression
   95% CI [{q['auc_gain_ci'][0]:+.3f}, {q['auc_gain_ci'][1]:+.3f}] (bootstrap over areas).
 - **Limits:** speed tests come from volunteers, so busy areas are measured better; areas with fewer than {meta['min_tests']} tests are
-  left out; forecasts describe a 2.4 km area, not one home or provider. "Slowest 20%" is rare (1 in 5), so its strength is ranking.
+  left out; forecasts describe a 2.4 km area, not one home or provider. Every Mbps figure is the average of all
+  speed tests in the area, across every provider and plan (fibre, ADSL, 4G home), so fast fibre users raise it: a
+  plan capped at 8 Mbps upload can sit in an area whose average is 30 Mbps. "Slowest 20%" is rare (1 in 5), so its strength is ranking.
 - **Data:** Ookla Open Data (CC BY-NC-SA 4.0), GeoNames towns, geoBoundaries districts.
 """)

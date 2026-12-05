@@ -60,12 +60,18 @@ The app also gives:
 - **A time-series forecast:** an ARIMA model fitted to the town centre's own history (see below).
 
 **App tabs:**
-- **Map:** each town is one point, coloured by its centre's forecast; pick a town for its report card and history chart.
+- **Map:** each town is one point, coloured by its centre's forecast. Click a town on the map, or pick it in the list,
+  for its report card and history chart. The **Show** choice (download, upload or slowest 20%) sets the map colours,
+  the hover text and the card's headline numbers, answer and chart.
 - **Try it yourself:** start from a town centre's real numbers, enter your own speed-test results, and the trained
   models predict live, including a live ARIMA refit.
 - **Priority list:** towns ranked by the chance that their centre is among the slowest 20% next year.
 - **Insights.**
 - **How it works.**
+
+Every Mbps figure in the app is an **area average**: the average of all speed tests in that ~2.4 km area, across
+every provider and plan (fibre, ADSL, 4G home). Fast fibre users raise it, so a plan capped at 8 Mbps upload can sit
+in an area whose average is 30 Mbps. Your own plan's limit still applies.
 
 ## How the models were built
 1. **Develop (2019 to 2024).** Train baselines and complex models, tune them, and compare them in a rolling
