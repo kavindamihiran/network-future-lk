@@ -151,11 +151,12 @@ The forecast keeps itself up to date from the Kaggle dataset:
    `kaggle/auto_update.sh`. It finds the newest version of the public dataset by number (no Kaggle account or token
    needed) and stops if `areas_all.parquet` has not changed.
 3. If it changed, the script rebuilds the labelled dataset, runs `insights`, `train`, `town_centres`, `time_series`
-   and `forecast`, and the workflow opens a pull request with the new `models/`, `report/` and `app/data/`.
-   Merging it redeploys the app with the forecast for one year after the newest quarter.
+   and `forecast`, and the workflow opens a pull request with the new `models/`, `report/` and `app/data/` and
+   merges it straight away. Streamlit redeploys the app with the forecast for one year after the newest quarter;
+   nothing needs to be done by hand. The merged pull requests are a record of each update.
 
 To update straight away, run the workflow by hand: Actions → "Retrain on new Kaggle data" → Run workflow (tick
-**force** to retrain even when the data has not changed). If a run fails, no pull request is opened and the app keeps the
+**force** to retrain even when the data has not changed). If a run fails, nothing is merged and the app keeps the
 previous forecast.
 
 ## Run it yourself
