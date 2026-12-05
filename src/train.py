@@ -237,9 +237,22 @@ def confidence_table(y, p):
     for b in ("High", "Medium", "Low"):
         m = band == b
         if m.sum():
+            yes, no = m & (p >= 0.5), m & (p < 0.5)
             rows.append(dict(band=b, share=float(m.mean()), accuracy=float(np.mean((p[m] >= 0.5) == y[m])),
-                             majority_in_band=float(max(y[m].mean(), 1 - y[m].mean())), n=int(m.sum())))
+                             majority_in_band=float(max(y[m].mean(), 1 - y[m].mean())), n=int(m.sum()),
+                             # per answer: how often a "yes" this sure came true (precision), and how often a "no"
+                             # this sure turned out to be a yes after all (missed)
+                             yes_n=int(yes.sum()), yes_precision=float(y[yes].mean()) if yes.any() else None,
+                             no_n=int(no.sum()), no_missed=float(y[no].mean()) if no.any() else None))
     return rows
+
+
+def outcome_scores(y, p):
+    """Precision and recall of the "yes" answers at the 0.5 cut, for questions where "yes" is rare."""
+    yes = p >= 0.5
+    return dict(base_rate=float(y.mean()), precision=float(y[yes].mean()) if yes.any() else None,
+                recall=float(yes[y == 1].mean()) if (y == 1).any() else None,
+                specificity=float((~yes)[y == 0].mean()) if (y == 0).any() else None)
 
 
 def reliability(y, p, bins=10):
@@ -486,7 +499,7 @@ def main() -> None:
             title=q["title"], rule=q["rule"], yes_rate_test=float(y.mean()), deployed=best, deployed_name=NAMES[best],
             tuned=dict(lgbm=lp, catboost=cp, **tune_info), backtest=bt.round(4).to_dict(orient="records"),
             backtest_mean_auc=mean_auc, test={NAMES[k]: v for k, v in table.items()}, significance=sig,
-            confidence=confidence_table(y, pb), reliability=reliability(y, pb), top_features=imp,
+            confidence=confidence_table(y, pb), outcome=outcome_scores(y, pb), reliability=reliability(y, pb), top_features=imp,
             importance_by_group=imp_groups, ablation=abl,
             stack_weights=dict(zip(["lr", "lgbm", "cb"], fit_meta(allo, allo["y"].values).coef_[0].tolist())), **extra)
 
