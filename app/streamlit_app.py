@@ -69,8 +69,13 @@ st.markdown(f"""
 
 
 # ------------------------------------------------------------------ data
+def data_version() -> tuple:
+    """Changes whenever a data file changes, so the cache below never serves an old copy after a redeploy."""
+    return tuple((f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in sorted(DATA.iterdir()) if f.is_file())
+
+
 @st.cache_data
-def load():
+def load(version: tuple):
     areas = pd.read_parquet(DATA / "areas.parquet")
     towns = pd.read_parquet(DATA / "towns.parquet")
     hist = pd.read_parquet(DATA / "history.parquet")
@@ -82,7 +87,7 @@ def load():
     return areas, towns, hist, nat, meta, ins, tsf, tsm
 
 
-areas, towns, hist, nat, meta, ins, tsf, tsm = load()
+areas, towns, hist, nat, meta, ins, tsf, tsm = load(data_version())
 T_LAST = int(hist["t"].max())
 
 
@@ -329,7 +334,7 @@ def get_predictor() -> Predictor:
 
 
 @st.cache_data
-def load_features() -> pd.DataFrame:
+def load_features(version: tuple) -> pd.DataFrame:
     return pd.read_parquet(DATA / "features_latest.parquet")
 
 
@@ -373,7 +378,7 @@ def live_arima(net_type: str, quadkey: str, recent: tuple) -> tuple:
 with tab_try:
     st.markdown(f'<p class="nf-muted">Enter your own speed-test results. The boxes start with real {meta["latest"]} values for the '
                 f'chosen town\'s centre; the trained models predict {meta["target"]} as you type.</p>', unsafe_allow_html=True)
-    feat = load_features()
+    feat = load_features(data_version())
     c1, c2 = st.columns([1, 2])
     tnet = c1.segmented_control("Network", ["mobile", "fixed"], format_func=NET_LABEL.get, default="mobile", key="try_net") or "mobile"
     fnet = feat[feat["net_type"] == tnet]
