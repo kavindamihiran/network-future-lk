@@ -29,8 +29,12 @@ from predictor import Predictor, defaults_from_row, features_from_inputs  # noqa
 from time_series import clean_series, fit_arima  # noqa: E402  (ARIMA per area, shared with src/time_series.py)
 SL_BOUNDS = dict(west=77.5, east=84.0, south=4.5, north=11.0)
 SL_CENTER, SL_ZOOM = dict(lat=7.85, lon=80.7), 6.35
-GOOD, MID, BAD, GREY = "#15803d", "#d97706", "#b91c1c", "#94a3b8"
-INK, MUTED, LINE = "#0f172a", "#64748b", "#e2e8f0"
+# chart colours: mid tones that read on both the light and the dark theme
+GOOD, MID, BAD, GREY, TEAL = "#16a34a", "#d97706", "#dc2626", "#94a3b8", "#0d9488"
+GRID = "rgba(128,128,128,0.22)"
+# page colours (cards, text, icons): CSS variables that follow the current theme, defined in the style block below
+INK, MUTED, LINE, CARD = "var(--nf-ink)", "var(--nf-muted)", "var(--nf-line)", "var(--nf-card)"
+T_GOOD, T_MID, T_BAD, T_TEAL, T_PURPLE = "var(--nf-good)", "var(--nf-mid)", "var(--nf-bad)", "var(--nf-teal)", "var(--nf-purple)"
 
 st.set_page_config(page_title="Network Future LK", page_icon=str(Path(__file__).parent / "assets" / "logo.svg"),
                    layout="wide")
@@ -50,17 +54,33 @@ def icon(name: str, color: str = INK, size: int = 18) -> str:
         "info": '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
     }
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" '
-            f'stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
-            f'style="vertical-align:-3px">{paths[name]}</svg>')
+            f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+            f'style="vertical-align:-3px;stroke:{color}">{paths[name]}</svg>')  # in style, so CSS variables work
 
 
 st.markdown(f"""
 <style>
+/* Streamlit sets color-scheme on the app to match its light or dark theme, so light-dark() follows it live */
+.stApp {{
+  --nf-ink: light-dark(#0f172a, #f1f5f9); --nf-muted: light-dark(#64748b, #a3acb9);
+  --nf-line: light-dark(#e2e8f0, #313744); --nf-card: light-dark(#ffffff, #1a1d26);
+  --nf-hero: light-dark(#f0fdfa, #102a2a);
+  --nf-good: light-dark(#15803d, #4ade80); --nf-mid: light-dark(#b45309, #fbbf24); --nf-bad: light-dark(#b91c1c, #f87171);
+  --nf-teal: light-dark(#0f766e, #2dd4bf); --nf-purple: light-dark(#7c3aed, #a78bfa); --nf-indigo: light-dark(#4338ca, #a5b4fc);
+  --nf-teal-bg: light-dark(#ccfbf1, rgba(45,212,191,.16)); --nf-teal-fg: light-dark(#115e59, #5eead4);
+  --nf-good-bg: light-dark(#dcfce7, rgba(74,222,128,.16)); --nf-good-fg: light-dark(#166534, #86efac);
+  --nf-mid-bg: light-dark(#fef3c7, rgba(251,191,36,.16)); --nf-mid-fg: light-dark(#92400e, #fcd34d);
+  --nf-low-bg: light-dark(#f1f5f9, rgba(148,163,184,.18)); --nf-low-fg: light-dark(#475569, #cbd5e1);
+  --nf-bad-bg: light-dark(#fee2e2, rgba(248,113,113,.16)); --nf-indigo-bg: light-dark(#e0e7ff, rgba(165,180,252,.16));
+  --nf-band1: light-dark(#fee2e2, rgba(248,113,113,.22)); --nf-band2: light-dark(#fef3c7, rgba(251,191,36,.22));
+  --nf-band3: light-dark(#ecfccb, rgba(163,230,53,.20)); --nf-band4: light-dark(#dcfce7, rgba(74,222,128,.22));
+  --nf-band5: light-dark(#ccfbf1, rgba(45,212,191,.22));
+}}
 .block-container {{padding-top: 1.6rem; max-width: 1400px;}}
 .nf-head {{display:flex; align-items:center; gap:12px; margin-bottom:2px}}
 .nf-head h1 {{font-size:1.65rem; margin:0}}
 .nf-sub {{color:{MUTED}; margin:0 0 10px 0}}
-.nf-card {{border:1px solid {LINE}; border-radius:12px; padding:14px 16px; background:#fff; margin-bottom:10px}}
+.nf-card {{border:1px solid {LINE}; border-radius:12px; padding:14px 16px; background:{CARD}; margin-bottom:10px}}
 .nf-card h3 {{font-size:1.05rem; margin:0 0 4px 0; color:{INK}}}
 .nf-card b, .nf-card strong {{color:{INK}}}
 .nf-chance {{font-size:1.05rem; font-weight:700; min-width:3.2em; text-align:right}}
@@ -73,7 +93,7 @@ st.markdown(f"""
 .nf-muted {{color:{MUTED}; font-size:.85rem}}
 .nf-bar {{height:7px; border-radius:4px; background:{LINE}; overflow:hidden; margin-top:4px}}
 .nf-bar > div {{height:100%}}
-.nf-stat {{border:1px solid {LINE}; border-radius:12px; padding:12px 14px}}
+.nf-stat {{border:1px solid {LINE}; border-radius:12px; padding:12px 14px; background:{CARD}}}
 .nf-stat b {{font-size:1.35rem; color:{INK}}}
 </style>""", unsafe_allow_html=True)
 
@@ -111,7 +131,7 @@ def ts_html(mean_log: float, se_log: float, last_mbps: float, order: str, note: 
     p_up = 1 - norm.cdf((np.log1p(last_mbps) - mean_log) / max(se_log, 1e-3))
     lv, cov, mae = arima_conf()
     bg, fg = PILL_COLORS[lv]
-    return (f'<div class="nf-row" style="border-top:1px dashed {LINE};margin-top:4px">{icon("speed", "#7c3aed", 20)}'
+    return (f'<div class="nf-row" style="border-top:1px dashed {LINE};margin-top:4px">{icon("speed", T_PURPLE, 20)}'
             f'<div class="nf-q">Second opinion: download about {q50:.0f} Mbps in {meta["target"]}'
             f'<small>ARIMA{order}, a simpler model that looks only at this town centre\'s own past speeds{note}. '
             f'Likely between {q10:.0f} and {q90:.0f} Mbps; chance download goes up {pct(p_up)}. Less reliable than the '
@@ -167,7 +187,8 @@ def use_for(mbps: float) -> str:
     return "Very fast: heavy use by a whole household"
 
 
-PILL_COLORS = {"High": ("#dcfce7", "#166534"), "Medium": ("#fef3c7", "#92400e"), "Low": ("#f1f5f9", "#475569")}
+PILL_COLORS = {"High": ("var(--nf-good-bg)", "var(--nf-good-fg)"), "Medium": ("var(--nf-mid-bg)", "var(--nf-mid-fg)"),
+               "Low": ("var(--nf-low-bg)", "var(--nf-low-fg)")}
 MIN_LIFT = 0.05  # accuracy counts as good only if it beats "always give the usual answer" by 5+ points
 
 
@@ -227,7 +248,7 @@ def pill(band: str, key: str, p: float) -> str:
             f'{lv} confidence{num}</span>')
 
 
-LEVEL_INK = {"High": "#15803d", "Medium": "#b45309", "Low": "#64748b"}
+LEVEL_INK = {"High": T_GOOD, "Medium": T_MID, "Low": MUTED}
 
 
 def chance_html(key: str, band: str, p: float) -> str:
@@ -261,10 +282,10 @@ def answer_html(k: str, p: float, conf: str, q50: float, down_now: float, up_now
     ui = QUESTION_UI[k]
     yes = p >= .5
     good = yes if ui["good_high"] else not yes
-    txt, mark = (ui["yes"] if yes else ui["no"]), icon("check" if good else "cross", GOOD if good else BAD, 20)
+    txt, mark = (ui["yes"] if yes else ui["no"]), icon("check" if good else "cross", T_GOOD if good else T_BAD, 20)
     # the yes/no model and the speed estimate can disagree when the outlook is close: say so plainly
     if k == "speed_up" and yes != (q50 > down_now):
-        txt, mark = "Download speed likely to stay about the same", icon("info", MID, 20)
+        txt, mark = "Download speed likely to stay about the same", icon("info", T_MID, 20)
     was = f" (was {pct(before)})" if before is not None and abs(before - p) >= 0.005 else ""
     if k == "speed_up":
         detail = f"{down_now:.0f} Mbps now; {ui['chance']} by {meta['target']}: {pct(p)}{was}"
@@ -283,7 +304,7 @@ def colour_for(key: str, p: float) -> float:
 SCALE = [[0, BAD], [0.5, "#facc15"], [1, GOOD]]
 
 # ------------------------------------------------------------------ header
-st.markdown(f'<div class="nf-head">{icon("logo", "#0f766e", 34)}<h1>Network Future LK</h1></div>'
+st.markdown(f'<div class="nf-head">{icon("logo", T_TEAL, 34)}<h1>Network Future LK</h1></div>'
             f'<p class="nf-sub">Your town\'s internet one year from now: forecasts for <b>{meta["target"]}</b> '
             f'from speed tests up to {meta["latest"]}.</p>', unsafe_allow_html=True)
 
@@ -296,9 +317,8 @@ tab_home, tab_map, tab_try, tab_list, tab_ins, tab_how = st.tabs(
 with tab_home:
     n_towns = towns["town"].nunique()
     tm = towns[towns["net_type"] == "mobile"]
-    TEAL, TEAL_BG = "#0f766e", "#ccfbf1"
 
-    def bubble(name: str, bg: str = TEAL_BG, fg: str = TEAL, size: int = 40) -> str:
+    def bubble(name: str, bg: str = "var(--nf-teal-bg)", fg: str = T_TEAL, size: int = 40) -> str:
         """An icon in a round coloured badge."""
         return (f'<span style="display:inline-flex;width:{size}px;height:{size}px;border-radius:50%;background:{bg};'
                 f'align-items:center;justify-content:center;flex:none">{icon(name, fg, size // 2)}</span>')
@@ -312,8 +332,8 @@ with tab_home:
     strip = arrow.join(f'<div style="flex:1;text-align:center">{bubble(ic, size=48)}<div style="font-weight:700;color:{INK};'
                        f'margin-top:6px">{t}</div><div class="nf-muted" style="font-size:.8rem">{x}</div></div>'
                        for ic, t, x in steps_)
-    h1.markdown(f'''<div class="nf-card" style="padding:22px 24px;background:linear-gradient(135deg,#f0fdfa 0%,#ffffff 60%)">
-<h3 style="font-size:1.45rem">{icon("logo", TEAL, 26)} Welcome to Network Future LK</h3>
+    h1.markdown(f'''<div class="nf-card" style="padding:22px 24px;background:linear-gradient(135deg,var(--nf-hero) 0%,var(--nf-card) 60%)">
+<h3 style="font-size:1.45rem">{icon("logo", T_TEAL, 26)} Welcome to Network Future LK</h3>
 <p style="margin:8px 0 18px 0;color:{INK};font-size:1.02rem">What will your town's internet be like a year from now?
 This app forecasts <b>{meta["target"]}</b> for <b>{n_towns} towns</b> across Sri Lanka, on both mobile and fixed broadband.</p>
 <div style="display:flex;gap:8px">{strip}</div></div>''', unsafe_allow_html=True)
@@ -333,9 +353,10 @@ This app forecasts <b>{meta["target"]}</b> for <b>{n_towns} towns</b> across Sri
     q_text = {"speed_up": "Will download be faster next year? Also gives an \"about N Mbps\" figure and what that speed is good for.",
               "upload_up": "Will upload (sending files, video calls, posting) be faster next year?",
               "slowest20": f"Is the town likely to be among Sri Lanka's slowest 20% ({SLOWEST_MEANS})?"}
-    q_col = {"speed_up": ("#dcfce7", GOOD), "upload_up": ("#e0e7ff", "#4338ca"), "slowest20": ("#fee2e2", BAD)}
+    q_col = {"speed_up": ("var(--nf-good-bg)", T_GOOD), "upload_up": ("var(--nf-indigo-bg)", "var(--nf-indigo)"),
+             "slowest20": ("var(--nf-bad-bg)", T_BAD)}
     for col, (k, ui) in zip(st.columns(3), QUESTION_UI.items()):
-        col.markdown(f'<div class="nf-stat" style="height:100%;background:#fff;display:flex;gap:12px">{bubble(ui["icon"], *q_col[k])}'
+        col.markdown(f'<div class="nf-stat" style="height:100%;display:flex;gap:12px">{bubble(ui["icon"], *q_col[k])}'
                      f'<div><b style="font-size:1rem">{ui["label"]}</b><div class="nf-muted" style="margin-top:4px">{q_text[k]}'
                      f'</div></div></div>', unsafe_allow_html=True)
 
@@ -347,7 +368,7 @@ This app forecasts <b>{meta["target"]}</b> for <b>{n_towns} towns</b> across Sri
              ("up", f"{tm['speed_q50'].median():.0f} Mbps", f"typical town's mobile download in {meta['target']}"),
              ("check", f"{n_up} of {len(tm)}", "towns likely to get faster mobile download")]
     for col, (ic, v, lab) in zip(st.columns(4), stats):
-        col.markdown(f'<div class="nf-stat" style="background:#fff;display:flex;gap:12px;align-items:center">{bubble(ic)}'
+        col.markdown(f'<div class="nf-stat" style="display:flex;gap:12px;align-items:center">{bubble(ic)}'
                      f'<div><b>{v}</b><div class="nf-muted">{lab}</div></div></div>', unsafe_allow_html=True)
 
     v1, v2 = st.columns(2, gap="medium")
@@ -364,7 +385,7 @@ This app forecasts <b>{meta["target"]}</b> for <b>{n_towns} towns</b> across Sri
         df_.add_trace(go.Bar(y=[NET_LABEL[n] for n in nets], x=[o[1] for o in out], name="Not likely faster", orientation="h",
                              marker_color=GREY, text=[o[1] for o in out], textposition="inside"))
         df_.update_layout(barmode="stack", title=f"How many towns will get faster download?", height=250,
-                          margin=dict(l=0, r=0, t=40, b=0), plot_bgcolor="white", xaxis=dict(title="towns", gridcolor=LINE),
+                          margin=dict(l=0, r=0, t=40, b=0), xaxis=dict(title="towns", gridcolor=GRID),
                           legend=dict(orientation="h", y=-0.35))
         st.plotly_chart(df_, width="stretch", config=dict(displayModeBar=False), key="home_outlook")
     with v2.container(border=True):
@@ -376,13 +397,14 @@ This app forecasts <b>{meta["target"]}</b> for <b>{n_towns} towns</b> across Sri
         sf.add_trace(go.Bar(x=[NET_LABEL[n] for n in nets], y=fut_, name=f"Forecast ({meta['target']})", marker_color=TEAL,
                             text=[f"{v:.0f}" for v in fut_], textposition="outside"))
         sf.update_layout(barmode="group", title="Typical town download speed (Mbps)", height=250,
-                         margin=dict(l=0, r=0, t=40, b=0), plot_bgcolor="white",
-                         yaxis=dict(gridcolor=LINE, range=[0, max(now_ + fut_) * 1.25]), legend=dict(orientation="h", y=-0.2))
+                         margin=dict(l=0, r=0, t=40, b=0),
+                         yaxis=dict(gridcolor=GRID, range=[0, max(now_ + fut_) * 1.25]), legend=dict(orientation="h", y=-0.2))
         st.plotly_chart(sf, width="stretch", config=dict(displayModeBar=False), key="home_speeds")
 
     # --- speed ladder: what a speed is good for, with the typical mobile town now and next year
-    bands = [(0, 10, "Browsing & messaging", "#fee2e2"), (10, 25, "Video calls", "#fef3c7"), (25, 50, "HD streaming, work from home", "#ecfccb"),
-             (50, 100, "4K, several users", "#dcfce7"), (100, 200, "Whole household, heavy use", "#ccfbf1")]
+    bands = [(0, 10, "Browsing & messaging", "var(--nf-band1)"), (10, 25, "Video calls", "var(--nf-band2)"),
+             (25, 50, "HD streaming, work from home", "var(--nf-band3)"), (50, 100, "4K, several users", "var(--nf-band4)"),
+             (100, 200, "Whole household, heavy use", "var(--nf-band5)")]
 
     def ladder_pos(mbps: float) -> float:
         """Where a speed sits on the ladder, 0..100%, each band taking an equal share."""
@@ -391,13 +413,13 @@ This app forecasts <b>{meta["target"]}</b> for <b>{n_towns} towns</b> across Sri
                 return 100 * (i + min(max((mbps - lo) / (hi - lo), 0), 1)) / len(bands)
 
     segs = "".join(f'<div style="flex:1;background:{c};padding:8px 6px;font-size:.78rem;color:{INK};text-align:center;'
-                   f'border-right:2px solid #fff"><b>{lo}{"+" if hi == 200 else "–" + str(hi)} Mbps</b><br>{lab}</div>'
+                   f'border-right:2px solid {CARD}"><b>{lo}{"+" if hi == 200 else "–" + str(hi)} Mbps</b><br>{lab}</div>'
                    for lo, hi, lab, c in bands)
     marks = "".join(f'<div style="position:absolute;left:{ladder_pos(v)}%;top:0;transform:translateX(-50%);text-align:center">'
                     f'<div style="background:{c};color:#fff;font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:999px;'
                     f'white-space:nowrap">{lab}: {v:.0f}</div><div style="width:2px;height:12px;background:{c};margin:0 auto"></div></div>'
-                    for v, lab, c in ((tm["down_mbps"].median(), "Now", MUTED), (tm["speed_q50"].median(), meta["target"], TEAL)))
-    st.markdown(f'''<div class="nf-card"><h3>{icon("speed", TEAL)} What is that speed good for?</h3>
+                    for v, lab, c in ((tm["down_mbps"].median(), "Now", "#64748b"), (tm["speed_q50"].median(), meta["target"], "#0f766e")))
+    st.markdown(f'''<div class="nf-card"><h3>{icon("speed", T_TEAL)} What is that speed good for?</h3>
 <p class="nf-muted" style="margin:0 0 6px 0">The typical town's mobile download, now and forecast, on a ladder of everyday uses.</p>
 <div style="position:relative;height:36px">{marks}</div>
 <div style="display:flex;border-radius:10px;overflow:hidden">{segs}</div></div>''', unsafe_allow_html=True)
@@ -409,7 +431,7 @@ This app forecasts <b>{meta["target"]}</b> for <b>{n_towns} towns</b> across Sri
              ("alert", "Priority list", "Towns most at risk of being among the slowest 20%, ranked for planners."),
              ("up", "Insights", "Four national trends: growth, catching up, the Colombo gap, and provinces."),
              ("info", "How it works", "The models, how they were tested, and how accurate they are.")]
-    rows = "".join(f'<div class="nf-row">{icon(ic, "#0f766e", 20)}<div class="nf-q"><b>{nm}</b><small>{tx}</small></div></div>'
+    rows = "".join(f'<div class="nf-row">{icon(ic, T_TEAL, 20)}<div class="nf-q"><b>{nm}</b><small>{tx}</small></div></div>'
                    for ic, nm, tx in guide)
     g1.markdown(f'<div class="nf-card"><h3>Where to go next</h3>{rows}'
                 f'<p class="nf-muted" style="margin:8px 0 0 0">Click a tab name at the top of the page to open it.</p></div>',
@@ -461,11 +483,11 @@ with tab_map:
     else:
         trow = tw[tw["town"] == town].iloc[0]
         fig.add_trace(go.Scattermap(lat=[trow["lat"]], lon=[trow["lon"]], mode="markers", hoverinfo="skip",
-                                    marker=dict(size=38, color=INK, opacity=0.25)))
+                                    marker=dict(size=38, color="#0f172a", opacity=0.25)))
         center, zoom = dict(lat=float(trow["lat"]), lon=float(trow["lon"])), 9.0
     fig.update_layout(map=dict(style="carto-positron", center=center, zoom=zoom, bounds=SL_BOUNDS),
                       margin=dict(l=0, r=0, t=0, b=0), height=640, showlegend=False,
-                      hoverlabel=dict(bgcolor="white", bordercolor=MUTED, align="left", font=dict(size=12, color=INK)))
+                      hoverlabel=dict(bgcolor="white", bordercolor="#64748b", align="left", font=dict(size=12, color="#0f172a")))
     def pick_town_from_map(names):
         """Clicking a town on the map selects it in the Town dropdown, like picking it there."""
         pts = st.session_state["town_map"].selection.points
@@ -503,12 +525,12 @@ with tab_map:
                 stats = (f'<div><span class="nf-muted">Typical town\'s download now ({meta["latest"]})</span>'
                          f'<div class="nf-big">{tw["down_mbps"].median():.0f} Mbps</div></div>'
                          f'<div><span class="nf-muted">Download in {meta["target"]} (forecast)</span>'
-                         f'<div class="nf-big" style="color:#0f766e">about {tw["speed_q50"].median():.0f} Mbps</div></div>')
-            st.markdown(f"""<div class="nf-card"><h3>{icon("pin", "#0f766e")} Sri Lanka, {NET_LABEL[net].lower()}</h3>
+                         f'<div class="nf-big" style="color:{T_TEAL}">about {tw["speed_q50"].median():.0f} Mbps</div></div>')
+            st.markdown(f"""<div class="nf-card"><h3>{icon("pin", T_TEAL)} Sri Lanka, {NET_LABEL[net].lower()}</h3>
 <div style="display:flex;gap:24px;margin:8px 0">{stats}</div>
 <p class="nf-muted" style="margin:0">{int(yes.sum())} of {len(tw)} {qi["town_text"]} by {meta["target"]}.</p>{"" if qkey == "upload_up" else speed_conf_html()}</div>
-<div class="nf-card"><h3 style="color:{GOOD}">{qi["top"]}</h3>{town_rows(best)}
-<h3 style="color:{BAD};margin-top:14px">{qi["bottom"]}</h3>{town_rows(worst)}
+<div class="nf-card"><h3 style="color:{T_GOOD}">{qi["top"]}</h3>{town_rows(best)}
+<h3 style="color:{T_BAD};margin-top:14px">{qi["bottom"]}</h3>{town_rows(worst)}
 <p class="nf-muted" style="margin:8px 0 0 0">Percent = {qi["chance"]} by {meta["target"]}. Its colour = confidence from
 testing: <b style="color:{LEVEL_INK["High"]}">high</b>, <b style="color:{LEVEL_INK["Medium"]}">medium</b>,
 <b style="color:{LEVEL_INK["Low"]}">low</b> (hover for details).</p></div>""", unsafe_allow_html=True)
@@ -530,7 +552,7 @@ testing: <b style="color:{LEVEL_INK["High"]}">high</b>, <b style="color:{LEVEL_I
                 stats = (stat(f"Area average upload now ({meta['latest']})", f"{r['up_mbps']:.0f} Mbps",
                               f"{AREA_AVG_NOTE} Download {r['down_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
                          + stat(f"Upload in {meta['target']}", f"{pct(p_)} chance it goes up",
-                                "There is a chance for upload, not a speed forecast in Mbps", GOOD if p_ >= .5 else BAD))
+                                "There is a chance for upload, not a speed forecast in Mbps", T_GOOD if p_ >= .5 else T_BAD))
                 extra = ""
             elif qkey == "slowest20":
                 cut_now = hn[(hn["t"] == T_LAST) & (hn["tests"] >= meta["min_tests"])]["down_mbps"].quantile(.2)
@@ -538,7 +560,7 @@ testing: <b style="color:{LEVEL_INK["High"]}">high</b>, <b style="color:{LEVEL_I
                 stats = (stat(f"Area average download now ({meta['latest']})", f"{r['down_mbps']:.0f} Mbps",
                               f"Faster than {r['speed_rank']:.0%} of {NET_LABEL[net].lower()} areas")
                          + stat(f"Slowest 20% in {meta['target']}", f"{pct(p_)} chance",
-                                f"Slowest 20% now = under {cut_now:.0f} Mbps download", BAD if p_ >= .5 else GOOD))
+                                f"Slowest 20% now = under {cut_now:.0f} Mbps download", T_BAD if p_ >= .5 else T_GOOD))
                 extra = (f'<p class="nf-muted" style="margin:2px 0 6px 0">Download forecast for {meta["target"]}: about '
                          f'{r["speed_q50"]:.0f} Mbps (likely between {r["speed_q10"]:.0f} and {r["speed_q90"]:.0f}).</p>'
                          + speed_conf_html())
@@ -546,14 +568,14 @@ testing: <b style="color:{LEVEL_INK["High"]}">high</b>, <b style="color:{LEVEL_I
                 stats = (stat(f"Area average download now ({meta['latest']})", f"{r['down_mbps']:.0f} Mbps",
                               f"{AREA_AVG_NOTE} Upload {r['up_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
                          + stat(f"Download in {meta['target']} (forecast)", f"about {r['speed_q50']:.0f} Mbps",
-                                f"likely between {r['speed_q10']:.0f} and {r['speed_q90']:.0f} Mbps", "#0f766e"))
+                                f"likely between {r['speed_q10']:.0f} and {r['speed_q90']:.0f} Mbps", T_TEAL))
                 extra = (speed_conf_html() + f'<p class="nf-muted" style="margin:2px 0 6px 0">That download speed is good for: '
                          f'{use_for(r["speed_q50"])}</p>')
             ans = {k: answer_html(k, r[f"p_{k}"], r[f"conf_{k}"], r["speed_q50"], r["down_mbps"], r["up_mbps"]) for k in QUESTION_UI}
             others = "".join(ans[k] for k in QUESTION_UI if k != qkey)
             second = (ts_html(tsr["arima_path4"], tsr["arima_se4"], r["down_mbps"], tsr["arima_order"])
                       if qkey == "speed_up" and tsr is not None else "")
-            st.markdown(f"""<div class="nf-card"><h3>{icon("pin", "#0f766e")} {town}, {NET_LABEL[net].lower()}: {qi["short"].lower()}</h3>
+            st.markdown(f"""<div class="nf-card"><h3>{icon("pin", T_TEAL)} {town}, {NET_LABEL[net].lower()}: {qi["short"].lower()}</h3>
 <span class="nf-muted">{r["district"]} district, ~2.4 km area {where}</span>
 <div style="display:flex;gap:24px;margin:8px 0 6px 0">{stats}</div>
 {extra}{ans[qkey]}{second}</div>
@@ -565,7 +587,7 @@ testing: <b style="color:{LEVEL_INK["High"]}">high</b>, <b style="color:{LEVEL_I
                 hf.add_trace(go.Scatter(x=[quarter_name(t) for t in med.index], y=med.values, name="Sri Lanka (typical area)",
                                         line=dict(color=GREY, dash="dot")))
                 hf.add_trace(go.Scatter(x=[quarter_name(t) for t in h["t"]], y=h["up_mbps"], name=f"{town} upload",
-                                        mode="lines+markers", line=dict(color="#2563eb")))
+                                        mode="lines+markers", line=dict(color="#3b82f6")))
                 y_title, title = "Upload, Mbps", f"Upload speed at {town}'s centre (no Mbps forecast for upload)"
             else:
                 nn = nat[nat["net_type"] == r["net_type"]].sort_values("t")
@@ -577,34 +599,34 @@ testing: <b style="color:{LEVEL_INK["High"]}">high</b>, <b style="color:{LEVEL_I
                     hf.add_trace(go.Scatter(x=[quarter_name(t) for t in nn["t"]], y=nn["down_mbps"], name="Sri Lanka (typical area)",
                                             line=dict(color=GREY, dash="dot")))
                 hf.add_trace(go.Scatter(x=[quarter_name(t) for t in h["t"]], y=h["down_mbps"], name=f"{town} download",
-                                        mode="lines+markers", line=dict(color="#0f766e")))
+                                        mode="lines+markers", line=dict(color=TEAL)))
                 hf.add_trace(go.Scatter(x=[meta["target"]] * 3, y=[r["speed_q10"], r["speed_q50"], r["speed_q90"]], mode="markers",
                                         name=f"Forecast for {meta['target']} (range held {SP['range_coverage']:.0%} in tests)",
-                                        marker=dict(color=["#99f6e4", "#0f766e", "#99f6e4"], size=[8, 12, 8], symbol="diamond")))
+                                        marker=dict(color=["#5eead4", TEAL, "#5eead4"], size=[8, 12, 8], symbol="diamond")))
                 if qkey == "speed_up" and has_ts:
                     xs = [quarter_name(T_LAST + i) for i in range(1, 5)]
                     mean_ = np.array([tsr[f"arima_path{i}"] for i in range(1, 5)])
                     se_ = np.array([tsr[f"arima_se{i}"] for i in range(1, 5)])
                     hf.add_trace(go.Scatter(x=xs + xs[::-1], y=list(np.expm1(mean_ + 1.2816 * se_)) + list(np.expm1(mean_ - 1.2816 * se_))[::-1],
-                                            fill="toself", fillcolor="rgba(124,58,237,0.12)", line=dict(width=0), hoverinfo="skip", mode="lines",
+                                            fill="toself", fillcolor="rgba(139,92,246,0.16)", line=dict(width=0), hoverinfo="skip", mode="lines",
                                             name=f"Second opinion (ARIMA) range (held {arima_conf()[1]:.0%} in tests)"))
                     hf.add_trace(go.Scatter(x=[quarter_name(T_LAST)] + xs, y=[r["down_mbps"]] + list(np.expm1(mean_)),
-                                            name="Second opinion (ARIMA)", mode="lines", line=dict(color="#7c3aed", dash="dash")))
+                                            name="Second opinion (ARIMA)", mode="lines", line=dict(color="#8b5cf6", dash="dash")))
                 y_title = "Download, Mbps"
                 title = (f"{town}'s download against the slowest-20% line" if qkey == "slowest20"
                          else f"Download speed at {town}'s centre")
             hf.update_layout(title=dict(text=title, font=dict(size=14)), height=300, margin=dict(l=0, r=0, t=40, b=0),
-                             legend=dict(orientation="h", y=-0.2), yaxis_title=y_title, plot_bgcolor="white",
+                             legend=dict(orientation="h", y=-0.2), yaxis_title=y_title,
                              xaxis=dict(showgrid=False, nticks=8, categoryorder="array",
                                         categoryarray=[quarter_name(t) for t in range(T_LAST + 5)]),
-                             yaxis=dict(gridcolor=LINE))
+                             yaxis=dict(gridcolor=GRID))
             left.plotly_chart(hf, width="stretch", config=dict(displayModeBar=False))
 
 # ------------------------------------------------------------------ tab 4: priority list
 with tab_list:
     cm = meta["centres"]["questions"]["slowest20"]["Deployed model (trained on all areas)"]
     o20 = Q["slowest20"]["outcome"]
-    st.markdown(f'<div class="nf-card"><h3>{icon("alert", BAD)} Where to upgrade first</h3>'
+    st.markdown(f'<div class="nf-card"><h3>{icon("alert", T_BAD)} Where to upgrade first</h3>'
                 f'<p class="nf-muted" style="margin:0">Towns whose centre is most likely to be among Sri Lanka\'s slowest 20% in {meta["target"]} '
                 f'({SLOWEST_MEANS}). Slow areas are rare (1 in 5), so plain accuracy flatters the model: saying "no" every time '
                 f'would already be right about {1 - o20["base_rate"]:.0%} of the time. The meaningful scores from testing: '
@@ -633,32 +655,32 @@ with tab_ins:
     a1, a2 = st.columns(2)
     nd = pd.DataFrame(ins["national"])
     f = go.Figure()
-    for n_, col in (("fixed", "#2563eb"), ("mobile", "#f59e0b")):
+    for n_, col in (("fixed", "#3b82f6"), ("mobile", "#f59e0b")):
         x = nd[nd["net_type"] == n_]
         f.add_trace(go.Scatter(x=x["year"], y=x["down_mbps"], name=NET_LABEL[n_], mode="lines+markers", line=dict(color=col)))
     f.update_layout(title="1. Internet in Sri Lanka keeps getting faster", height=330, margin=dict(l=0, r=0, t=40, b=0),
-                    plot_bgcolor="white", yaxis=dict(title="typical download, Mbps", gridcolor=LINE), legend=dict(orientation="h", y=-0.15))
+                    yaxis=dict(title="typical download, Mbps", gridcolor=GRID), legend=dict(orientation="h", y=-0.15))
     a1.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
     a1.caption(f"Mobile {g['mobile']['first']:.0f} to {g['mobile']['last']:.0f} Mbps and fixed {g['fixed']['first']:.0f} to "
                f"{g['fixed']['last']:.0f} Mbps since {g['mobile']['first_year']} ({g['mobile']['last_year']} is part-year).")
     bg = pd.DataFrame(cu["by_group"])
-    f = go.Figure(go.Bar(x=bg["group"], y=bg["median_growth_pct"], marker_color="#0f766e"))
+    f = go.Figure(go.Bar(x=bg["group"], y=bg["median_growth_pct"], marker_color=TEAL))
     f.update_layout(title="2. Slower areas grow faster the next year", height=330, margin=dict(l=0, r=0, t=40, b=0),
-                    plot_bgcolor="white", yaxis=dict(title="median 1-year growth, %", gridcolor=LINE), xaxis_title="area's speed today")
+                    yaxis=dict(title="median 1-year growth, %", gridcolor=GRID), xaxis_title="area's speed today")
     a2.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
     a2.caption(f"Spearman {cu['spearman']:.2f}, p < 0.001 ({cu['n']:,} area-years).")
     b1, b2 = st.columns(2)
     cgd = pd.DataFrame(cg)
     f = go.Figure(go.Scatter(x=cgd["year"], y=cgd["ratio"], mode="lines+markers", line=dict(color=BAD)))
     f.update_layout(title="3. The gap between Colombo's area and distant areas", height=330, margin=dict(l=0, r=0, t=40, b=0),
-                    plot_bgcolor="white", yaxis=dict(title="speed ratio: within 30 km / 150+ km", gridcolor=LINE))
+                    yaxis=dict(title="speed ratio: within 30 km / 150+ km", gridcolor=GRID))
     b1.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
     lo = cgd.loc[cgd["ratio"].idxmin()]
     b1.caption(f"Narrowed to {lo['ratio']:.2f}x in {int(lo['year'])}, widened again to {cgd['ratio'].iat[-1]:.2f}x (p < 0.001 every year).")
     pm = pd.DataFrame(pv["median"])
     f = go.Figure(go.Bar(x=pm["down_mbps"], y=pm["province"], orientation="h", marker_color="#6366f1"))
     f.update_layout(title=f"4. Provinces differ ({pv['year']})", height=330, margin=dict(l=0, r=0, t=40, b=0),
-                    plot_bgcolor="white", xaxis=dict(title="median area download, Mbps", gridcolor=LINE))
+                    xaxis=dict(title="median area download, Mbps", gridcolor=GRID))
     b2.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
     b2.caption(f"Kruskal-Wallis p = {pv['p']:.1e}.")
 
@@ -740,10 +762,10 @@ with tab_try:
     lines = "".join(answer_html(k, float(r[f"p_{k}"]), r[f"conf_{k}"], float(r["speed_q50"]), down_now, up_now,
                                 float(r0[f"p_{k}"]))
                     for k in ("speed_up", "upload_up", "slowest20"))
-    st.markdown(f"""<div class="nf-card"><h3>{icon("pin", "#0f766e")} {ttown}, {NET_LABEL[tnet].lower()}: forecast for {meta["target"]}</h3>
+    st.markdown(f"""<div class="nf-card"><h3>{icon("pin", T_TEAL)} {ttown}, {NET_LABEL[tnet].lower()}: forecast for {meta["target"]}</h3>
 <div style="display:flex;gap:28px;margin:6px 0">
 <div><span class="nf-muted">Download now (your number)</span><div class="nf-big">{down_now:.0f} Mbps</div></div>
-<div><span class="nf-muted">Download in {meta["target"]} (forecast)</span><div class="nf-big" style="color:#0f766e">about {r["speed_q50"]:.0f} Mbps</div>
+<div><span class="nf-muted">Download in {meta["target"]} (forecast)</span><div class="nf-big" style="color:{T_TEAL}">about {r["speed_q50"]:.0f} Mbps</div>
 <span class="nf-muted">likely between {r["speed_q10"]:.0f} and {r["speed_q90"]:.0f} Mbps (with the stored numbers: about {r0["speed_q50"]:.0f})</span></div></div>
 <p class="nf-muted" style="margin:2px 0 6px 0">That download speed is good for: {use_for(r["speed_q50"])}</p>
 {speed_conf_html()}{lines}
@@ -758,7 +780,7 @@ with tab_how:
              ("2", "Test", f"{d_['test_quarters'][0]} to {d_['test_quarters'][1]}", f"Check the chosen model on "
               f"{d_['test_rows']:,} forecasts it never saw, against what really happened one year later."),
              ("3", "Forecast", f"2019 to {meta['latest']}", f"Retrain the chosen model on all data and forecast {meta['target']}.")]
-    cells = "".join(f'<div class="nf-stat" style="flex:1"><span class="nf-pill" style="background:#ccfbf1;color:#115e59">Step {n}</span>'
+    cells = "".join(f'<div class="nf-stat" style="flex:1"><span class="nf-pill" style="background:var(--nf-teal-bg);color:var(--nf-teal-fg)">Step {n}</span>'
                     f'<div style="font-weight:700;margin-top:6px">{t} <span class="nf-muted">({w})</span></div>'
                     f'<div class="nf-muted">{x}</div></div>' for n, t, w, x in steps)
     st.markdown(f'<div style="display:flex;gap:12px;margin-bottom:12px">{cells}</div>'
@@ -766,7 +788,7 @@ with tab_how:
                 f'LightGBM, CatBoost, voting and stacking ensembles as complex models. A 4-quarter gap between training outcomes and '
                 f'evaluated quarters keeps the future out of training.</p>', unsafe_allow_html=True)
 
-    st.markdown(f'''<div class="nf-card"><h3>{icon("info", "#0f766e")} How confidence is shown</h3>
+    st.markdown(f'''<div class="nf-card"><h3>{icon("info", T_TEAL)} How confidence is shown</h3>
 <p class="nf-muted" style="margin:0">No forecast is 100% certain, so every predicted number carries the most meaningful
 test result behind it. <b>Yes/no answers:</b> accuracy is shown when it is good, that is when answers this sure were right at
 least {MIN_LIFT:.0%} more often than always giving the usual answer; otherwise the stricter balanced accuracy. <b>Rare outcomes
@@ -796,33 +818,33 @@ guarantee. <b>Speeds:</b> the "likely A to B" range held the real speed for {SP[
                f"Beat Logistic Regression in {q['bt_wins']} of {q['bt_blocks']} backtest periods.")
     bt = pd.DataFrame(q["backtest"])
     f = go.Figure()
-    lines_ = [("lr", "Logistic Regression (baseline)", GREY), ("lgbm", "LightGBM", "#2563eb"), ("cb", "CatBoost", "#f59e0b")]
+    lines_ = [("lr", "Logistic Regression (baseline)", GREY), ("lgbm", "LightGBM", "#3b82f6"), ("cb", "CatBoost", "#f59e0b")]
     if q["deployed"] not in ("lgbm", "cb"):
-        lines_.append((q["deployed"], q["model"], "#0f766e"))
+        lines_.append((q["deployed"], q["model"], TEAL))
     for k_, nm, col in lines_:
         chosen = k_ == q["deployed"]
         f.add_trace(go.Scatter(x=bt["start"], y=bt[k_], name=nm + (" (chosen)" if chosen else ""), mode="lines+markers",
                                line=dict(color=col, width=3.5 if chosen else 1.5)))
     f.update_layout(title="Backtest ROC-AUC by period", height=330, margin=dict(l=0, r=0, t=40, b=0),
-                    plot_bgcolor="white", yaxis=dict(gridcolor=LINE), legend=dict(orientation="h", y=-0.2))
+                    yaxis=dict(gridcolor=GRID), legend=dict(orientation="h", y=-0.2))
     a2.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
 
     b1, b2 = st.columns(2)
     ab = pd.DataFrame(q["ablation"]).iloc[:4]
-    f = go.Figure(go.Bar(x=ab["auc"], y=ab["config"], orientation="h", marker_color=["#94a3b8", "#0f766e", "#0f766e", "#0f766e"],
+    f = go.Figure(go.Bar(x=ab["auc"], y=ab["config"], orientation="h", marker_color=[GREY, TEAL, TEAL, TEAL],
                          text=[f"{v:.3f}" for v in ab["auc"]], textposition="outside"))
     f.update_layout(title="Time-series features matter (test ROC-AUC)", height=300, margin=dict(l=0, r=0, t=40, b=0),
-                    plot_bgcolor="white", xaxis=dict(range=[min(ab["auc"]) - 0.05, max(ab["auc"]) + 0.03], gridcolor=LINE),
+                    xaxis=dict(range=[min(ab["auc"]) - 0.05, max(ab["auc"]) + 0.03], gridcolor=GRID),
                     yaxis=dict(autorange="reversed"))
     b1.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
     b1.caption("Each area's own history (lags, rolling mean and volatility, trend slope, EWM) gives the biggest gain.")
     rel = pd.DataFrame(q["reliability"])
     f = go.Figure()
     f.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", line=dict(color=GREY, dash="dot"), name="perfect"))
-    f.add_trace(go.Scatter(x=rel["mean_forecast"], y=rel["observed"], mode="lines+markers", line=dict(color="#0f766e"), name="chosen model"))
-    f.update_layout(title="Are the chances honest? (calibration)", height=300, margin=dict(l=0, r=0, t=40, b=0), plot_bgcolor="white",
-                    xaxis=dict(title="forecast chance", range=[0, 1], gridcolor=LINE),
-                    yaxis=dict(title="really happened", range=[0, 1], gridcolor=LINE), showlegend=False)
+    f.add_trace(go.Scatter(x=rel["mean_forecast"], y=rel["observed"], mode="lines+markers", line=dict(color=TEAL), name="chosen model"))
+    f.update_layout(title="Are the chances honest? (calibration)", height=300, margin=dict(l=0, r=0, t=40, b=0),
+                    xaxis=dict(title="forecast chance", range=[0, 1], gridcolor=GRID),
+                    yaxis=dict(title="really happened", range=[0, 1], gridcolor=GRID), showlegend=False)
     b2.plotly_chart(f, width="stretch", config=dict(displayModeBar=False))
     hi = next((c for c in q["confidence"] if c["band"] == "High"), {})
     b2.caption(f"Close to the diagonal = trustworthy chances. High-confidence answers ({hi.get('share', 0):.0%} of areas) "
