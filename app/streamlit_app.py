@@ -225,7 +225,7 @@ with tab_map:
         zoom = float(np.clip(np.log2(600 * 360 / (512 * span)), 8, 12.5))
     fig.update_layout(map=dict(style="carto-positron", center=center, zoom=zoom, bounds=SL_BOUNDS),
                       margin=dict(l=0, r=0, t=0, b=0), height=640, showlegend=False,
-                      hoverlabel=dict(bgcolor="white", font_size=12, bordercolor=LINE))
+                      hoverlabel=dict(bgcolor="white", bordercolor=LINE, font=dict(size=12, color=INK)))
     left.plotly_chart(fig, width="stretch", config=dict(displayModeBar=False, scrollZoom=True))
     left.caption("Green = good, red = poor. " + ("Pick a town to see its areas." if town == "All of Sri Lanka" else "Each square is a ~2.4 km area."))
 
