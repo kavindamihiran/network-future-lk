@@ -26,7 +26,7 @@ Guideline coverage (section 4): problem and Sri Lankan relevance, dataset, model
 
 ## 4. Three questions, one year ahead (30 s)
 - Will download speed go up? (households, students)
-- Will upload be 10 Mbps or more? (video calls, remote work)
+- Will upload speed go up? (video calls, remote work)
 - Will the area be among Sri Lanka's slowest 20%? (ISPs, TRCSL priority list)
 - Features: today's speeds + the area's own time series (lags, rolling mean/volatility, 8-quarter trend, EWM)
   + neighbourhood + location
@@ -42,12 +42,12 @@ Guideline coverage (section 4): problem and Sri Lankan relevance, dataset, model
 ## 6. Results (40 s)
 | Question | Ensemble acc (AUC) | Logistic Reg. | Simple rule |
 |---|---|---|---|
-| Speed going up | 75.6% (0.777) | 74.9% (0.764) | 69.5% |
-| Upload 10+ Mbps | 79.3% (0.869) | 79.0% (0.856) | 75.7% |
-| Slowest 20% | 84.4% (0.865) | 84.0% (0.859) | 80.1% |
+| Download going up | 75.4% (0.775) | 74.9% (0.764) | 69.5% |
+| Upload going up | 70.9% (0.763) | 70.7% (0.755) | 61.2% |
+| Slowest 20% | 84.5% (0.865) | 84.0% (0.859) | 80.1% |
 - Held-out test: 3,043 area-quarters forecast in 2025, checked against 2026
-- "High confidence" answers right 88.8% / 92.7% of the time; top 100 areas by slowest-20% risk: 89% right
-- On town centres (what the app shows): 79.8% / 81.8% / 94.9% accuracy (AUC 0.803 / 0.829 / 0.877);
+- "High confidence" answers right 89.1% / 87.9% of the time; top 100 areas by slowest-20% risk: 90% right
+- On town centres (what the app shows): 79.5% / 66.4% / 95.2% accuracy (AUC 0.794 / 0.702 / 0.878);
   retraining on centres only was not better, so the all-area models are kept
 - Significant: McNemar p < 1e-6 vs rule; bootstrap AUC gain CI above zero vs LR
 - Time-series history added the most (ablation 0.674 -> 0.777 AUC); ML ensemble beat ARIMA (0.588) and ETS (0.654)

@@ -20,9 +20,9 @@
     "auc": 0.6536074694778574
    },
    "Chosen ML model": {
-    "accuracy": 0.7560895325872284,
-    "balanced_accuracy": 0.6873620309050772,
-    "auc": 0.7770199289830321
+    "accuracy": 0.7544437129690585,
+    "balanced_accuracy": 0.6810011180872108,
+    "auc": 0.7759105448320207
    },
    "Logistic Regression (baseline)": {
     "accuracy": 0.749177090190915,
@@ -30,26 +30,26 @@
     "auc": 0.7641905949616451
    }
   },
-  "upload_ok": {
+  "upload_up": {
    "ARIMA (per area)": {
-    "accuracy": 0.7514812376563529,
-    "balanced_accuracy": 0.7506228576546357,
-    "auc": 0.8356347855822702
+    "accuracy": 0.587228439763002,
+    "balanced_accuracy": 0.5577013187113011,
+    "auc": 0.5965125759606089
    },
    "ETS (per area)": {
-    "accuracy": 0.7419354838709677,
-    "balanced_accuracy": 0.7595087566458505,
-    "auc": 0.8422292401136613
+    "accuracy": 0.6033574720210665,
+    "balanced_accuracy": 0.6045428767096412,
+    "auc": 0.6486564912871431
    },
    "Chosen ML model": {
-    "accuracy": 0.792955892034233,
-    "balanced_accuracy": 0.7716351438271957,
-    "auc": 0.8691800465718402
+    "accuracy": 0.7100065832784727,
+    "balanced_accuracy": 0.6808276541100968,
+    "auc": 0.76348333600242
    },
    "Logistic Regression (baseline)": {
-    "accuracy": 0.7903225806451613,
-    "balanced_accuracy": 0.7530634012098908,
-    "auc": 0.8563259743854879
+    "accuracy": 0.707044107965767,
+    "balanced_accuracy": 0.6475368436613299,
+    "auc": 0.7554546321428294
    }
   },
   "slowest20": {
@@ -64,9 +64,9 @@
     "auc": 0.8279483547502827
    },
    "Chosen ML model": {
-    "accuracy": 0.8439763001974984,
-    "balanced_accuracy": 0.6896074295244792,
-    "auc": 0.8645117241238753
+    "accuracy": 0.8449637919684002,
+    "balanced_accuracy": 0.6896030136586128,
+    "auc": 0.8646652603832293
    },
    "Logistic Regression (baseline)": {
     "accuracy": 0.8406846609611587,

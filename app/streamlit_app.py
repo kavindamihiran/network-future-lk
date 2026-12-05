@@ -105,12 +105,12 @@ def ts_html(mean_log: float, se_log: float, last_mbps: float, order: str, note: 
 Q = meta["questions"]
 NET_LABEL = {"mobile": "Mobile", "fixed": "Fixed broadband", "all": "Both networks"}
 QUESTION_UI = {
-    "speed_up": dict(label="Will speed go up?", short="Speed going up", icon="up", good_high=True,
-                     yes="Speed likely to go up", no="Speed may not go up",
+    "speed_up": dict(label="Will download speed go up?", short="Download going up", icon="up", good_high=True,
+                     yes="Download speed likely to go up", no="Download speed may not go up",
                      town_text="towns likely to get faster"),
-    "upload_ok": dict(label="Upload good enough for video calls (10+ Mbps)?", short="Upload 10+ Mbps", icon="upload",
-                      good_high=True, yes="Upload good for video calls and work from home",
-                      no="Upload likely below 10 Mbps", town_text="towns with upload of 10+ Mbps"),
+    "upload_up": dict(label="Will upload speed go up?", short="Upload going up", icon="upload", good_high=True,
+                      yes="Upload speed likely to go up", no="Upload speed may not go up",
+                      town_text="towns likely to get faster upload"),
     "slowest20": dict(label="Risk of being in Sri Lanka's slowest 20%", short="Slowest 20% risk", icon="alert",
                       good_high=False, yes="At risk: likely among the slowest 20%",
                       no="Not likely among the slowest 20%", town_text="towns at risk of being among the slowest 20%"),
@@ -230,8 +230,8 @@ with tab_map:
                 mark = icon("check" if good else "cross", GOOD if good else BAD, 20)
                 # the yes/no model and the speed estimate can disagree when the outlook is close: say so plainly
                 if k == "speed_up" and (yes != (r["speed_q50"] > r["down_mbps"])):
-                    txt, mark = "Speed likely to stay about the same", icon("info", MID, 20)
-                lab = "chance of going up" if k == "speed_up" else "chance"
+                    txt, mark = "Download speed likely to stay about the same", icon("info", MID, 20)
+                lab = "chance of going up" if k in ("speed_up", "upload_up") else "chance"
                 return (f'<div class="nf-row">{mark}<div class="nf-q">{txt}<small>{lab} {p_:.0%}</small></div>'
                         f'{pill(r[f"conf_{k}"], k)}</div>')
             where = "at the town centre" if r["centre_km"] < 1.5 else f"nearest measured area, {r['centre_km']:.0f} km from the centre"
@@ -244,7 +244,7 @@ with tab_map:
 <div><span class="nf-muted">Next year ({meta["target"]})</span><div class="nf-big" style="color:#0f766e">about {r["speed_q50"]:.0f} Mbps</div>
 <span class="nf-muted">likely {r["speed_q10"]:.0f} to {r["speed_q90"]:.0f} Mbps</span></div></div>
 <p class="nf-muted" style="margin:2px 0 6px 0">Good for: {use_for(r["speed_q50"])}</p>
-{line("speed_up", QUESTION_UI["speed_up"])}{line("upload_ok", QUESTION_UI["upload_ok"])}{line("slowest20", QUESTION_UI["slowest20"])}
+{line("speed_up", QUESTION_UI["speed_up"])}{line("upload_up", QUESTION_UI["upload_up"])}{line("slowest20", QUESTION_UI["slowest20"])}
 {ts_html(tsr["arima_path4"], tsr["arima_se4"], r["down_mbps"], tsr["arima_order"]) if tsr is not None else ""}
 </div>""", unsafe_allow_html=True)
             h = hist[(hist["net_type"] == r["net_type"]) & (hist["quadkey"] == r["quadkey"])].sort_values("t")
@@ -344,8 +344,8 @@ INPUT_LABELS = {
     "latency_now": "Latency now (ms)", "tests_now": "Speed tests this quarter",
 }
 ANSWER = {
-    "speed_up": ("Speed likely to go up", "Speed may not go up", True),
-    "upload_ok": ("Upload good for video calls and work from home", "Upload likely below 10 Mbps", True),
+    "speed_up": ("Download speed likely to go up", "Download speed may not go up", True),
+    "upload_up": ("Upload speed likely to go up", "Upload speed may not go up", True),
     "slowest20": ("At risk: likely among the slowest 20%", "Not likely among the slowest 20%", False),
 }
 
@@ -356,9 +356,9 @@ def answer_html(k: str, p: float, conf: str, q50: float, down_now: float, before
     good = yes if good_high else not yes
     txt, mark = (yes_txt if yes else no_txt), icon("check" if good else "cross", GOOD if good else BAD, 20)
     if k == "speed_up" and yes != (q50 > down_now):
-        txt, mark = "Speed likely to stay about the same", icon("info", MID, 20)
+        txt, mark = "Download speed likely to stay about the same", icon("info", MID, 20)
     was = f" (was {before:.0%})" if before is not None and abs(before - p) >= 0.005 else ""
-    lab = "chance of going up" if k == "speed_up" else "chance"
+    lab = "chance of going up" if k in ("speed_up", "upload_up") else "chance"
     return f'<div class="nf-row">{mark}<div class="nf-q">{txt}<small>{lab} {p:.0%}{was}</small></div>{pill(conf, k)}</div>'
 
 
@@ -411,7 +411,7 @@ with tab_try:
     r0 = areas[(areas["net_type"] == tnet) & (areas["quadkey"] == tpl["quadkey"])].iloc[0]
     down_now = inputs["down_now"] if inputs["down_now"] is not None else base["down_now"]
     lines = "".join(answer_html(k, float(r[f"p_{k}"]), r[f"conf_{k}"], float(r["speed_q50"]), down_now, float(r0[f"p_{k}"]))
-                    for k in ("speed_up", "upload_ok", "slowest20"))
+                    for k in ("speed_up", "upload_up", "slowest20"))
     st.markdown(f"""<div class="nf-card"><h3>{icon("pin", "#0f766e")} {meta["target"]}: {NET_LABEL[tnet].lower()}, {ttown}</h3>
 <div style="display:flex;gap:28px;margin:6px 0">
 <div><span class="nf-muted">Download now</span><div class="nf-big">{down_now:.0f} Mbps</div></div>

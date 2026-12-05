@@ -6,8 +6,8 @@
  "questions": {
   "speed_up": {
    "Deployed model (trained on all areas)": {
-    "accuracy": 0.797945205479452,
-    "auc": 0.8034494195688225
+    "accuracy": 0.7945205479452054,
+    "auc": 0.7938308457711444
    },
    "Logistic Regression (baseline) (centres only)": {
     "accuracy": 0.7602739726027398,
@@ -26,32 +26,32 @@
     "auc": 0.7943615257048093
    }
   },
-  "upload_ok": {
+  "upload_up": {
    "Deployed model (trained on all areas)": {
-    "accuracy": 0.8184931506849316,
-    "auc": 0.829001367989056
+    "accuracy": 0.6643835616438356,
+    "auc": 0.7021520146520146
    },
    "Logistic Regression (baseline) (centres only)": {
-    "accuracy": 0.8253424657534246,
-    "auc": 0.7781577747378021
+    "accuracy": 0.7328767123287672,
+    "auc": 0.6809180402930404
    },
    "LightGBM (centres only)": {
-    "accuracy": 0.815068493150685,
-    "auc": 0.822047423620611
+    "accuracy": 0.6746575342465754,
+    "auc": 0.6873282967032966
    },
    "CatBoost (centres only)": {
-    "accuracy": 0.821917808219178,
-    "auc": 0.8072275421796625
+    "accuracy": 0.6643835616438356,
+    "auc": 0.674793956043956
    },
    "Soft voting ensemble (centres only)": {
-    "accuracy": 0.8287671232876712,
-    "auc": 0.8054035567715457
+    "accuracy": 0.684931506849315,
+    "auc": 0.6962568681318682
    }
   },
   "slowest20": {
    "Deployed model (trained on all areas)": {
-    "accuracy": 0.9486301369863014,
-    "auc": 0.8765851449275364
+    "accuracy": 0.952054794520548,
+    "auc": 0.8779438405797101
    },
    "Logistic Regression (baseline) (centres only)": {
     "accuracy": 0.9383561643835616,

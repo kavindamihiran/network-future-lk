@@ -28,7 +28,7 @@ FEATURE_GROUPS = {
 }
 CAT = ["district", "province"]
 NUM = [f for fs in FEATURE_GROUPS.values() for f in fs if f not in CAT]
-KEYS = ("speed_up", "upload_ok", "slowest20")
+KEYS = ("speed_up", "upload_up", "slowest20")
 
 
 def logit(p):
