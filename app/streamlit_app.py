@@ -6,6 +6,7 @@ All forecasts are precomputed by src/forecast.py into app/data/, so the app need
 from __future__ import annotations
 
 import json
+from functools import partial
 import sys
 from pathlib import Path
 
@@ -181,7 +182,10 @@ with tab_map:
     qkey = c2.segmented_control("Show", list(QUESTION_UI), format_func=lambda k: QUESTION_UI[k]["short"],
                                 default="speed_up") or "speed_up"
     tw = towns[towns["net_type"] == net].sort_values("population", ascending=False)
-    town = c3.selectbox("Town", ["All of Sri Lanka"] + sorted(tw["town"]), index=0)
+    town_opts = ["All of Sri Lanka"] + sorted(tw["town"])
+    if st.session_state.get("map_town") not in town_opts:  # e.g. town not listed for the other network
+        st.session_state["map_town"] = "All of Sri Lanka"
+    town = c3.selectbox("Town", town_opts, key="map_town")
     qi = QUESTION_UI[qkey]
 
     left, right = st.columns([1.65, 1])
@@ -194,7 +198,8 @@ with tab_map:
                     colorscale=SCALE, cmin=0, cmax=1, opacity=0.9),
         customdata=np.stack([tw["down_mbps"], tw["speed_q50"], p * 100], axis=1),
         hovertemplate="<b>%{text}</b><br>now %{customdata[0]:.0f} Mbps, next year about %{customdata[1]:.0f}<br>"
-                      "chance: %{customdata[2]:.0f}%<extra></extra>"))
+                      "chance: %{customdata[2]:.0f}%<extra></extra>",
+        selected=dict(marker=dict(opacity=0.9)), unselected=dict(marker=dict(opacity=0.9))))
     if town == "All of Sri Lanka":
         center, zoom = SL_CENTER, SL_ZOOM
     else:
@@ -205,8 +210,18 @@ with tab_map:
     fig.update_layout(map=dict(style="carto-positron", center=center, zoom=zoom, bounds=SL_BOUNDS),
                       margin=dict(l=0, r=0, t=0, b=0), height=640, showlegend=False,
                       hoverlabel=dict(bgcolor="white", bordercolor=LINE, font=dict(size=12, color=INK)))
-    left.plotly_chart(fig, width="stretch", config=dict(displayModeBar=False, scrollZoom=True))
-    left.caption("Green = good, red = poor. Each town is its centre: the ~2.4 km area nearest the town. Pick a town for its report card.")
+    def pick_town_from_map(names):
+        """Clicking a town on the map selects it in the Town dropdown, like picking it there."""
+        pts = st.session_state["town_map"].selection.points
+        hit = [pt for pt in pts if pt.get("curve_number") == 0 and pt.get("point_index") is not None]
+        if hit:
+            st.session_state["map_town"] = names[hit[0]["point_index"]]
+
+    left.plotly_chart(fig, width="stretch", config=dict(displayModeBar=False, scrollZoom=True),
+                      key="town_map", on_select=partial(pick_town_from_map, tw["town"].tolist()),
+                      selection_mode="points")
+    left.caption("Green = good, red = poor. Each town is its centre: the ~2.4 km area nearest the town. "
+                 "Click a town or pick it from the list for its report card.")
 
     with right:
         if town == "All of Sri Lanka":
