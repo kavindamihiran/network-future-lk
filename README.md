@@ -27,12 +27,16 @@ The table below scores every test area; the town-centre results follow it.
 
 | Question | Who it helps | Deployed model: accuracy (ROC-AUC) | Logistic Regression baseline | Simple rule / always the common answer | Right when "High confidence" |
 |---|---|---|---|---|---|
-| Will download speed go up? | Households, students | **75.6% (0.777)** | 74.9% (0.764) | 69.5% | 88.8% (36% of areas) |
-| Will upload be 10 Mbps or more (video calls, working from home)? | Remote workers, businesses | **79.3% (0.869)** | 79.0% (0.856) | 75.7% | 92.7% (55% of areas) |
-| Will the area be among Sri Lanka's slowest 20%? | Internet providers, TRCSL | **84.4% (0.865)** | 84.0% (0.859) | 80.1% | top 100 areas by risk: 89% are right (today's speed alone: 75%) |
+| Will download speed go up? | Households, students | **75.4% (0.775)** | 74.9% (0.764) | 69.5% | 89.1% (34% of areas) |
+| Will upload speed go up? | Remote workers, businesses | **70.9% (0.763)** | 70.7% (0.755) | 61.2% | 87.9% (28% of areas) |
+| Will the area be among Sri Lanka's slowest 20%? | Internet providers, TRCSL | **84.5% (0.865)** | 84.0% (0.859) | 80.1% | top 100 areas by risk: 90% are right (today's speed alone: 75%) |
 
 The deployed model for all three questions is a **soft voting ensemble** of Logistic Regression, LightGBM and
 CatBoost. It was chosen by the rolling backtest from the complex models only.
+
+The upload question is harder than the download one. Upload in an area moves up and down more from one quarter to
+the next, so the model is right about 7 times in 10 overall. When it says "High confidence", it is right almost 9
+times in 10.
 
 The slowest-20% question needs a note. Only 1 area in 5 is a "yes", so plain accuracy flatters it, and its real
 strength is ranking. The app therefore uses it as a ranked **priority list**.
@@ -42,12 +46,12 @@ centres (`src/town_centres.py`):
 
 | Question | Accuracy | ROC-AUC |
 |---|---|---|
-| Will download speed go up? | 79.8% | 0.803 |
-| Will upload be 10 Mbps or more? | 81.8% | 0.829 |
-| Among the slowest 20%? | 94.9% | 0.877 |
+| Will download speed go up? | 79.5% | 0.794 |
+| Will upload speed go up? | 66.4% | 0.702 |
+| Among the slowest 20%? | 95.2% | 0.878 |
 
 Retraining the same model types on town centres only (2,774 training rows instead of 18,358) did not help: the
-centre-only soft voting ensemble scored ROC-AUC 0.794, 0.805 and 0.848. So the app keeps the models trained on every
+centre-only soft voting ensemble scored ROC-AUC 0.794, 0.696 and 0.848. So the app keeps the models trained on every
 area, which learn from far more data, and simply reads their forecast at each town's centre.
 
 The app also gives:
@@ -93,14 +97,14 @@ The ablation study on the held-out test shows they add the most:
 
 | Question | This quarter only | + own history (time series) | All 55 features |
 |---|---|---|---|
-| Speed going up (ROC-AUC) | 0.674 | 0.777 | 0.780 |
-| Upload 10+ Mbps | 0.848 | 0.868 | 0.870 |
+| Download going up (ROC-AUC) | 0.674 | 0.777 | 0.780 |
+| Upload going up | 0.695 | 0.768 | 0.760 |
 | Slowest 20% | 0.845 | 0.870 | 0.864 |
 
 **Significance.**
-- **Against the simple rule:** the deployed models are more accurate (McNemar test p = 4e-11, 2e-7 and 3e-37).
+- **Against the simple rule:** the deployed models are more accurate (McNemar test p = 6e-11, 7e-21 and 2e-37).
 - **Against Logistic Regression:** the ROC-AUC gain's 95% cluster-bootstrap confidence intervals are all above zero:
-  [+0.006, +0.020], [+0.009, +0.016] and [+0.002, +0.008].
+  [+0.006, +0.018], [+0.001, +0.016] and [+0.002, +0.008].
 - **Backtest:** the ensemble beat Logistic Regression in 4, 5 and 5 of the 5 periods.
 - **Calibration:** reliability curves and Brier scores are shown in the app.
 
@@ -116,8 +120,8 @@ compared with the ML ensemble on the same 3,038 test areas with at least 8 quart
 
 | | ARIMA | ETS | ML ensemble |
 |---|---|---|---|
-| Speed going up (ROC-AUC) | 0.588 | 0.654 | **0.777** |
-| Upload 10+ Mbps (ROC-AUC) | 0.836 | 0.842 | **0.869** |
+| Download going up (ROC-AUC) | 0.588 | 0.654 | **0.776** |
+| Upload going up (ROC-AUC) | 0.597 | 0.649 | **0.763** |
 | Slowest 20% (ROC-AUC) | 0.814 | 0.828 | **0.865** |
 | Speed figure, median error (Mbps) | 16.0 | 16.3 | **12.3** (global LightGBM) |
 

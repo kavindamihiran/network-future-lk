@@ -121,7 +121,7 @@ def main() -> None:
 
     # 5. dataset overview figures for the report and data card
     fig, axs = plt.subplots(1, 3, figsize=(13, 3.6))
-    for ax, (col, name) in zip(axs, [("y_speed_up", "Speed goes up"), ("y_upload_ok", "Upload 10+ Mbps"),
+    for ax, (col, name) in zip(axs, [("y_speed_up", "Speed goes up"), ("y_upload_up", "Upload goes up"),
                                      ("y_slowest20", "Slowest 20%")]):
         s = panel.groupby("year")[col].mean()
         ax.bar(s.index, s.values, color="#0f766e")

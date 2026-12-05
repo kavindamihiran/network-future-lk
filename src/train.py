@@ -2,7 +2,7 @@
 
 Questions (binary classification, one year = 4 quarters ahead):
     speed_up   will download speed be higher?
-    upload_ok  will upload speed be at least 10 Mbps?
+    upload_up  will upload speed be higher?
     slowest20  will the area be among the slowest 20% of Sri Lankan areas?
 
 Models (classical machine learning only, no neural networks):
@@ -65,8 +65,8 @@ SEED = 42
 QUESTIONS = {
     "speed_up": dict(target="y_speed_up", title="Will download speed go up?",
                      rule="Always yes (speeds usually rise)", rule_score=lambda d: pd.Series(0.0, index=d.index)),
-    "upload_ok": dict(target="y_upload_ok", title="Will upload be 10 Mbps or more?",
-                      rule="Upload stays as it is now", rule_score=lambda d: d["log_up"]),
+    "upload_up": dict(target="y_upload_up", title="Will upload speed go up?",
+                      rule="Always yes (upload usually rises)", rule_score=lambda d: pd.Series(0.0, index=d.index)),
     "slowest20": dict(target="y_slowest20", title="Will the area be in the slowest 20%?",
                       rule="Area stays as slow as it is now", rule_score=lambda d: -d["speed_rank"]),
 }

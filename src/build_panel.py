@@ -12,8 +12,7 @@ exponentially weighted level, and the gap between today and the recent level, al
 
 Targets (the three questions the app answers):
     y_speed_up   will the area's download speed be higher one year from now?
-    y_upload_ok  will the area's upload speed be at least 10 Mbps one year from now?
-                 (enough for HD video calls and working from home)
+    y_upload_up  will the area's upload speed be higher one year from now?
     y_slowest20  will the area be among the slowest 20% of Sri Lankan areas (same network type) one year from now?
 plus future_down_mbps, used for the rough "about X Mbps" forecast.
 
@@ -40,7 +39,6 @@ OUT = ROOT / "data" / "processed"
 AREA_ZOOM = 14      # ~2.4 km squares
 MIN_TESTS = 20      # minimum speed tests in an area-quarter, now and one year later
 HORIZON = 4         # quarters ahead (one year)
-UPLOAD_OK = 10.0    # Mbps
 SLOWEST = 0.20      # bottom share of areas
 
 
@@ -203,7 +201,7 @@ def add_targets(df: pd.DataFrame) -> pd.DataFrame:
     labelled = (df["tests"] >= MIN_TESTS) & (df["future_tests"] >= MIN_TESTS)
     df["labelled"] = labelled
     df["y_speed_up"] = np.where(labelled, (df["future_down_mbps"] > df["down_mbps"]).astype(float), np.nan)
-    df["y_upload_ok"] = np.where(labelled, (df["future_up_mbps"] >= UPLOAD_OK).astype(float), np.nan)
+    df["y_upload_up"] = np.where(labelled, (df["future_up_mbps"] > df["up_mbps"]).astype(float), np.nan)
     # slowest 20% one year later, ranked among the labelled areas of the same network type and quarter
     rank = df[labelled].groupby(["net_type", "t"])["future_down_mbps"].rank(pct=True)
     df["y_slowest20"] = np.nan
@@ -231,7 +229,7 @@ def main() -> None:
     panel.to_parquet(OUT / "network_future_lk.parquet", index=False)
     panel.to_csv(OUT / "network_future_lk.csv", index=False, float_format="%.5g")
     print(f"labelled rows: {len(panel)}, columns: {panel.shape[1]}, quarters t={panel.t.min()}..{panel.t.max()}")
-    print(panel[["y_speed_up", "y_upload_ok", "y_slowest20"]].mean().round(3).to_string())
+    print(panel[["y_speed_up", "y_upload_up", "y_slowest20"]].mean().round(3).to_string())
     print(panel.groupby("net_type").size().to_string())
 
 
