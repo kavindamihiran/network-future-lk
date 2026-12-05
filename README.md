@@ -84,7 +84,8 @@ The app also gives:
   - **Soft voting ensemble.**
   - **Stacking ensemble:** a meta Logistic Regression trained only on walk-forward out-of-fold predictions.
 
-Training runs on Kaggle (`kaggle/run_on_kaggle.sh`) or locally (`./run.sh train`).
+Training runs automatically on GitHub Actions when the Kaggle dataset gets a new version (see
+[Automatic updates](#automatic-updates)), or locally (`./run.sh train`).
 
 **Time-series features** come from each area's own quarterly series, using past quarters only:
 - lags of 1, 2 and 4 quarters, and changes;
@@ -140,13 +141,29 @@ Each pattern below comes with a statistical test, computed by `src/insights.py`:
    2019 to 1.07 in 2021, then rose to 1.40 in 2026 (p < 0.001 in every year).
 4. **Provinces differ strongly** (Kruskal-Wallis p = 2e-139). In 2025, Uva had the lowest median at 20 Mbps.
 
+## Automatic updates
+The forecast keeps itself up to date from the Kaggle dataset:
+
+1. Build the new data locally (`python src/collect_ookla.py`, then `python src/build_panel.py`) and upload a new
+   version of the Kaggle dataset that includes `data/processed/areas_all.parquet`. This is the file the pipeline
+   watches; it holds every area-quarter, including the latest quarters that have no label yet.
+2. Every Monday at 03:00 UTC, the GitHub Actions workflow `.github/workflows/retrain.yml` runs
+   `kaggle/auto_update.sh`. It finds the newest version of the public dataset by number (no Kaggle account or token
+   needed) and stops if `areas_all.parquet` has not changed.
+3. If it changed, the script rebuilds the labelled dataset, runs `insights`, `train`, `town_centres`, `time_series`
+   and `forecast`, and the workflow commits `models/`, `report/` and `app/data/` to `main`. Streamlit redeploys the
+   app with the forecast for one year after the newest quarter.
+
+To update straight away, run the workflow by hand: Actions → "Retrain on new Kaggle data" → Run workflow (tick
+**force** to retrain even when the data has not changed). If a run fails, nothing is committed and the app keeps the
+previous forecast.
+
 ## Run it yourself
 Quick start (Linux or macOS, Python 3.11+):
 ```bash
 ./run.sh            # sets up .venv the first time, then opens the app at http://localhost:8501
 ./run.sh train      # retrain the models and refresh the forecasts (locally)
 ./run.sh all        # full rebuild: download the data, build the dataset, train, forecast
-KAGGLE_API_TOKEN=... ./kaggle/run_on_kaggle.sh   # train on Kaggle instead, then: ./run.sh forecast
 ```
 
 Or step by step:
@@ -178,7 +195,8 @@ src/town_centres.py      town-centre test results, and a check of models retrain
 src/forecast.py          forecasts for the latest quarter, each town's centre area, app data
 src/insights.py          national patterns with statistical tests, report figures
 app/streamlit_app.py     the web app
-kaggle/                  run the training on Kaggle
+kaggle/auto_update.sh    download the newest Kaggle dataset version; retrain and forecast if it changed
+.github/workflows/       weekly automatic retraining (retrain.yml)
 models/                  saved models and feature list
 report/                  metrics, figures, report
 ```
@@ -196,8 +214,8 @@ Intelligence data. Non-commercial use only.
 
 Published by this project:
 - Final dataset: https://www.kaggle.com/datasets/kavindamihiran/network-future-lk
-- Training inputs: https://www.kaggle.com/datasets/kavindamihiran/network-future-lk-inputs
-- Training notebook: https://www.kaggle.com/code/kavindamihiran/network-future-lk-training
+- Training inputs (original coursework run): https://www.kaggle.com/datasets/kavindamihiran/network-future-lk-inputs
+- Training notebook (original coursework run): https://www.kaggle.com/code/kavindamihiran/network-future-lk-training
 - Live app: https://network-future-prediction-ml-assignment-bandarakkmn.streamlit.app/
 
 Libraries: scikit-learn, LightGBM, CatBoost, Optuna, statsmodels, pandas, Streamlit, Plotly.
