@@ -88,7 +88,8 @@ Intelligence data."
   and areas with fewer than 20 tests are excluded entirely.
 - **Not one home or one provider:** values describe typical performance across all providers and devices in a
   2.4 km square.
-- **Growing coverage:** 2019 has fewer reliable areas (1,400 rows) than later years (4,300-5,000 per year).
+- **Growing coverage:** 2019 has the fewest reliable areas (1,400 rows), rising to 2,100 in 2020 and 3,600 in 2021,
+  then 4,300-5,000 a year from 2022.
 - **2026 is partial:** only Q1 to Q3 were published when the data was collected (1 December 2026).
 - **Slowest-20% label is relative:** an area can get faster and still be in the slowest 20% if others improve more.
 

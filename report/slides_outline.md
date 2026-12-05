@@ -42,19 +42,19 @@ Guideline coverage (section 4): problem and Sri Lankan relevance, dataset, model
 ## 6. Results (40 s)
 | Question | Ensemble acc (AUC) | Logistic Reg. | Simple rule |
 |---|---|---|---|
-| Download going up | 75.4% (0.775) | 74.9% (0.764) | 69.5% |
+| Download going up | 75.6% (0.777) | 74.9% (0.764) | 69.5% |
 | Upload going up | 70.9% (0.763) | 70.7% (0.755) | 61.2% |
-| Slowest 20% | 84.5% (0.865) | 84.0% (0.859) | 80.1% |
+| Slowest 20% | 84.4% (0.865) | 84.0% (0.859) | 80.1% |
 - Held-out test: 3,043 area-quarters forecast in 2025, checked against 2026
-- "High confidence" answers right 89.1% / 87.9% of the time; top 100 areas by slowest-20% risk: 90% right
-- On town centres (what the app shows): 79.5% / 66.4% / 95.2% accuracy (AUC 0.794 / 0.702 / 0.878);
+- "High confidence" answers right 88.8% / 87.9% of the time; top 100 areas by slowest-20% risk: 89% right
+- On town centres (what the app shows): 79.8% / 66.4% / 94.9% accuracy (AUC 0.803 / 0.702 / 0.877);
   retraining on centres only was not better, so the all-area models are kept
 - Significant: McNemar p < 1e-6 vs rule; bootstrap AUC gain CI above zero vs LR
 - Time-series history added the most (ablation 0.674 -> 0.777 AUC); ML ensemble beat ARIMA (0.588) and ETS (0.654)
 
 ## 7. The app + live demo (90 s)
 - Streamlit app: network-future-prediction-ml-assignment-bandarakkmn.streamlit.app
-- Demo path: Map -> click a town (e.g. Badulla) -> town-centre report card + history chart with ARIMA forecast
+- Demo path: Overview (what the app answers, national picture) -> Map -> click a town (e.g. Badulla) -> town-centre report card + history chart with ARIMA forecast
   -> switch Show (download / upload / slowest 20%): map, hover and card follow it
   -> Try it yourself (enter speeds, live prediction) -> Priority list
 - Screenshot of the Map tab as the slide visual (backup if Wi-Fi fails)
