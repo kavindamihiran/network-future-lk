@@ -58,10 +58,12 @@ st.markdown(f"""
 <style>
 .block-container {{padding-top: 1.6rem; max-width: 1400px;}}
 .nf-head {{display:flex; align-items:center; gap:12px; margin-bottom:2px}}
-.nf-head h1 {{font-size:1.65rem; margin:0; color:{INK}}}
+.nf-head h1 {{font-size:1.65rem; margin:0}}
 .nf-sub {{color:{MUTED}; margin:0 0 10px 0}}
 .nf-card {{border:1px solid {LINE}; border-radius:12px; padding:14px 16px; background:#fff; margin-bottom:10px}}
 .nf-card h3 {{font-size:1.05rem; margin:0 0 4px 0; color:{INK}}}
+.nf-card b, .nf-card strong {{color:{INK}}}
+.nf-chance {{font-size:1.05rem; font-weight:700; min-width:3.2em; text-align:right}}
 .nf-row {{display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px solid {LINE}}}
 .nf-row:first-of-type {{border-top:none}}
 .nf-q {{flex:1; color:{INK}; font-size:.93rem}}
@@ -112,11 +114,11 @@ def ts_html(mean_log: float, se_log: float, last_mbps: float, order: str, note: 
     return (f'<div class="nf-row" style="border-top:1px dashed {LINE};margin-top:4px">{icon("speed", "#7c3aed", 20)}'
             f'<div class="nf-q">Second opinion: download about {q50:.0f} Mbps in {meta["target"]}'
             f'<small>ARIMA{order}, a simpler model that looks only at this town centre\'s own past speeds{note}. '
-            f'Likely between {q10:.0f} and {q90:.0f} Mbps; chance download goes up {pct(p_up)}. In testing its '
-            f'"80%" range held the real speed only {cov:.0%} of the time (typical error {mae:.0f} Mbps), so trust the main '
-            f'forecast above first.</small></div>'
-            f'<span class="nf-pill" style="background:{bg};color:{fg};text-align:center;line-height:1.25">{lv} confidence'
-            f'<br><span style="font-weight:400">range held {cov:.0%}</span></span></div>')
+            f'Likely between {q10:.0f} and {q90:.0f} Mbps; chance download goes up {pct(p_up)}. Less reliable than the '
+            f'main forecast.</small></div>'
+            f'<span class="nf-pill" style="background:{bg};color:{fg};text-align:center;line-height:1.25" '
+            f'title="In testing its 80% range held the real speed only {cov:.0%} of the time (typical error {mae:.0f} Mbps)">'
+            f'{lv} confidence<br><span style="font-weight:400">range right {cov:.0%}</span></span></div>')
 
 
 def pct(p: float) -> str:
@@ -219,17 +221,26 @@ def pill(band: str, key: str, p: float) -> str:
             f'{lv} confidence{num}</span>')
 
 
+LEVEL_INK = {"High": "#15803d", "Medium": "#b45309", "Low": "#64748b"}
+
+
+def chance_html(key: str, band: str, p: float) -> str:
+    """A chance coloured by its confidence, with the test result on hover (for compact lists)."""
+    lv, _, _, long = confidence(key, band, p)
+    return f'<span class="nf-chance" style="color:{LEVEL_INK[lv]}" title="{lv} confidence: {long}">{pct(p)}</span>'
+
+
 SP = meta["speed"]
 
 
 def speed_conf_html() -> str:
-    """Confidence for the ML speed figure: the tested coverage of its range and its typical error."""
+    """Confidence for the ML speed figure: how often its range held in testing (details on hover)."""
     cov, ape = SP["range_coverage"], SP["model"]["median_ape"]
     lv = level_of(cov)
     bg, fg = PILL_COLORS[lv]
-    return (f'<p style="margin:0 0 4px 0"><span class="nf-pill" style="background:{bg};color:{fg}">{lv} confidence &middot; '
-            f'range held {cov:.0%}</span> <span class="nf-muted">In testing the "likely" range held the real speed for '
-            f'{cov:.0%} of areas; the "about" figure was typically off by {ape:.0%}.</span></p>')
+    tip = f'In testing the likely range held the real speed for {cov:.0%} of areas; the about figure was typically off by {ape:.0%}'
+    return (f'<p style="margin:4px 0"><span class="nf-pill" style="background:{bg};color:{fg}" title="{tip}">'
+            f'{lv} confidence &middot; range right {cov:.0%} in tests</span></p>')
 
 
 def arima_conf() -> tuple[str, float, float]:
@@ -343,7 +354,7 @@ with tab_map:
                 else:
                     now = lambda r: f"download now {r.down_mbps:.0f} Mbps, about {r.speed_q50:.0f} in {meta['target']}"  # noqa: E731
                 return "".join(f'<div class="nf-row"><div class="nf-q">{r.town}<small>{now(r)}</small></div>'
-                               f'<b>{pct(getattr(r, "p_" + qkey))}</b>{pill(getattr(r, "conf_" + qkey), qkey, getattr(r, "p_" + qkey))}</div>'
+                               f'{chance_html(qkey, getattr(r, "conf_" + qkey), getattr(r, "p_" + qkey))}</div>'
                                for r in d.itertuples())
             if qkey == "upload_up":
                 stats = (f'<div><span class="nf-muted">Typical town\'s upload now ({meta["latest"]})</span>'
@@ -358,8 +369,9 @@ with tab_map:
 <p class="nf-muted" style="margin:0">{int(yes.sum())} of {len(tw)} {qi["town_text"]} by {meta["target"]}.</p>{"" if qkey == "upload_up" else speed_conf_html()}</div>
 <div class="nf-card"><h3 style="color:{GOOD}">{qi["top"]}</h3>{town_rows(best)}
 <h3 style="color:{BAD};margin-top:14px">{qi["bottom"]}</h3>{town_rows(worst)}
-<p class="nf-muted" style="margin:8px 0 0 0">Percent = {qi["chance"]} by {meta["target"]}. Confidence = how answers
-like this did in testing; no forecast is certain.</p></div>""", unsafe_allow_html=True)
+<p class="nf-muted" style="margin:8px 0 0 0">Percent = {qi["chance"]} by {meta["target"]}. Its colour = confidence from
+testing: <b style="color:{LEVEL_INK["High"]}">high</b>, <b style="color:{LEVEL_INK["Medium"]}">medium</b>,
+<b style="color:{LEVEL_INK["Low"]}">low</b> (hover for details).</p></div>""", unsafe_allow_html=True)
         else:
             r = tw[tw["town"] == town].iloc[0]
             where = "at the town centre" if r["centre_km"] < 1.5 else f"nearest measured area, {r['centre_km']:.0f} km from the centre"
