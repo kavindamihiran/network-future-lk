@@ -208,6 +208,12 @@ def confidence(key: str, band: str, p: float) -> tuple[str, float, str, str]:
             f"came from the usual answer)")
 
 
+def conf_short(key: str, band: str, p: float) -> str:
+    """A compact confidence for small spaces such as the map hover, e.g. "High confidence (6% missed)"."""
+    lv, val, short, _ = confidence(key, band, p)
+    return f"{lv} confidence ({val:.0%} {short})" if np.isfinite(val) else f"{lv} confidence"
+
+
 def conf_text(key: str, band: str, p: float) -> str:
     lv, _, _, long = confidence(key, band, p)
     return f"{lv}: {long}"
@@ -304,8 +310,8 @@ with tab_map:
     if qkey == "upload_up":
         hover = "<b>%{text}</b><br>area average upload now %{customdata[2]:.0f} Mbps<br>"
     else:
-        hover = f"<b>%{{text}}</b><br>area average download now %{{customdata[0]:.0f}} Mbps, about %{{customdata[1]:.0f}} in {meta['target']}<br>"
-    hover += f"{qi['chance']}: %{{customdata[3]}}<br>confidence %{{customdata[4]}}<extra></extra>"
+        hover = f"<b>%{{text}}</b><br>area average download now %{{customdata[0]:.0f}} Mbps<br>about %{{customdata[1]:.0f}} Mbps in {meta['target']}<br>"
+    hover += f"{qi['chance']}: %{{customdata[3]}}<br>%{{customdata[4]}}<extra></extra>"
     fig = go.Figure()
     fig.add_trace(go.Scattermap(
         lat=tw["lat"], lon=tw["lon"], mode="markers+text", text=tw["town"], textposition="top center",
@@ -313,7 +319,7 @@ with tab_map:
         marker=dict(size=11 + 16 * np.sqrt(tw["population"] / tw["population"].max()), color=[colour_for(qkey, v) for v in p],
                     colorscale=SCALE, cmin=0, cmax=1, opacity=0.9),
         customdata=list(zip(tw["down_mbps"], tw["speed_q50"], tw["up_mbps"], [pct(v) for v in p],
-                            [conf_text(qkey, b, v) for b, v in zip(tw[f"conf_{qkey}"], p)])),
+                            [conf_short(qkey, b, v) for b, v in zip(tw[f"conf_{qkey}"], p)])),
         hovertemplate=hover,
         selected=dict(marker=dict(opacity=0.9)), unselected=dict(marker=dict(opacity=0.9))))
     if town == "All of Sri Lanka":
@@ -325,7 +331,7 @@ with tab_map:
         center, zoom = dict(lat=float(trow["lat"]), lon=float(trow["lon"])), 9.0
     fig.update_layout(map=dict(style="carto-positron", center=center, zoom=zoom, bounds=SL_BOUNDS),
                       margin=dict(l=0, r=0, t=0, b=0), height=640, showlegend=False,
-                      hoverlabel=dict(bgcolor="white", bordercolor=LINE, font=dict(size=12, color=INK)))
+                      hoverlabel=dict(bgcolor="white", bordercolor=MUTED, align="left", font=dict(size=12, color=INK)))
     def pick_town_from_map(names):
         """Clicking a town on the map selects it in the Town dropdown, like picking it there."""
         pts = st.session_state["town_map"].selection.points
