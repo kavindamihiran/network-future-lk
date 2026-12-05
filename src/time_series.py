@@ -10,7 +10,7 @@ model across all areas. Here every area gets its own model, fitted only to its o
 
 From the forecast distribution of log speed (approximately normal), each model answers the same three questions:
     speed_up   P(log speed in a year > log speed now)
-    upload_ok  P(log upload in a year >= log(1 + 10 Mbps))
+    upload_up  P(log upload in a year > log upload now)
     slowest20  P(next-year speed below the 20th percentile of all areas' forecasts, same network and quarter)
 and gives the speed figure (median and 80% interval).
 
@@ -37,7 +37,6 @@ DATA = ROOT / "data" / "processed"
 ORDERS = ((0, 1, 0), (0, 1, 1), (1, 1, 0), (1, 1, 1))
 H = 4               # quarters ahead
 MIN_POINTS = 8      # observed quarters needed to fit a model
-UPLOAD_OK = np.log1p(10.0)
 Z80 = norm.ppf(0.9)
 
 
@@ -154,7 +153,7 @@ def answers(f: pd.DataFrame, model: str, groups: pd.Series) -> pd.DataFrame:
     thr = m.groupby(groups).transform(lambda x: x.quantile(0.2))
     return pd.DataFrame({
         "p_speed_up": 1 - norm.cdf((f["down_last"] - m) / s),
-        "p_upload_ok": 1 - norm.cdf((UPLOAD_OK - mu) / su),
+        "p_upload_up": 1 - norm.cdf((f["up_last"] - mu) / su),
         "p_slowest20": norm.cdf((thr - m) / s),
         "speed_q50": np.expm1(m), "speed_q10": np.expm1(m - Z80 * s), "speed_q90": np.expm1(m + Z80 * s),
     }, index=f.index)
@@ -174,7 +173,7 @@ def evaluate() -> dict:
     groups = te["net_type"] + te["t"].astype(str)
     res = {"n_areas": int(ok.sum()), "n_test": len(te), "orders": f.loc[ok, "arima_order"].value_counts().to_dict(),
            "questions": {}, "speed": {}}
-    truth = {"speed_up": te["y_speed_up"], "upload_ok": te["y_upload_ok"], "slowest20": te["y_slowest20"]}
+    truth = {"speed_up": te["y_speed_up"], "upload_up": te["y_upload_up"], "slowest20": te["y_slowest20"]}
     preds = {m: answers(f, m, groups) for m in ("arima", "ets")}
     for k, y in truth.items():
         y = y[ok].astype(int).values

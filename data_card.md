@@ -65,7 +65,7 @@ Intelligence data."
    - **Location:** latitude, longitude, district, province, distances, elevation.
 5. **Targets at t + 4 (one year later)**, for the same area and network:
    - `y_speed_up`: is the download speed higher than at t? (yes: 64.9%)
-   - `y_upload_ok`: is the upload speed at least 10 Mbps, enough for HD video calls? (yes: 53.0%)
+   - `y_upload_up`: is the upload speed higher than at t? (yes: 62.1%)
    - `y_slowest20`: is the area among the slowest 20% of labelled areas of the same network type in that quarter?
      (yes: 19.9%)
    - The future download, upload and test values are also kept. Use them for analysis only, never as features.

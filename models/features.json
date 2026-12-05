@@ -100,7 +100,7 @@
  },
  "deployed": {
   "speed_up": "vote",
-  "upload_ok": "vote",
+  "upload_up": "vote",
   "slowest20": "vote"
  },
  "high": 0.8,
