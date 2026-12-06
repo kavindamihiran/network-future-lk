@@ -463,9 +463,9 @@ to it says how far to trust it, based on how answers like it did in testing:</p>
 # ------------------------------------------------------------------ tab 2: town map
 with tab_map:
     c1, c2, c3 = st.columns([1, 1.5, 1.2])
-    net = c1.segmented_control("Network", ["mobile", "fixed"], format_func=NET_LABEL.get, default="mobile") or "mobile"
+    net = c1.segmented_control("Network", ["mobile", "fixed"], format_func=NET_LABEL.get, default="mobile", required=True) or "mobile"
     qkey = c2.segmented_control("Show", list(QUESTION_UI), format_func=lambda k: QUESTION_UI[k]["short"],
-                                default="speed_up") or "speed_up"
+                                default="speed_up", required=True) or "speed_up"
     tw = towns[towns["net_type"] == net].sort_values("population", ascending=False)
     town_opts = ["All of Sri Lanka"] + sorted(tw["town"])
     if st.session_state.get("map_town") not in town_opts:  # e.g. town not listed for the other network
@@ -560,7 +560,9 @@ testing: <b style="color:{LEVEL_INK["High"]}">high</b>, <b style="color:{LEVEL_I
             hn = hist[hist["net_type"] == r["net_type"]]
 
             def stat(label, big, sub="", colour=INK):
-                return (f'<div style="flex:1 1 0;min-width:0"><span class="nf-muted">{label}</span>'
+                # each stat spans the parent's three grid rows (label, number, note) so both columns line up
+                return (f'<div style="display:grid;grid-row:span 3;grid-template-rows:subgrid;min-width:0">'
+                        f'<span class="nf-muted" style="align-self:end">{label}</span>'
                         f'<div class="nf-big" style="color:{colour}">{big}</div>'
                         f'<span class="nf-muted">{sub}</span></div>')
 
@@ -596,7 +598,7 @@ testing: <b style="color:{LEVEL_INK["High"]}">high</b>, <b style="color:{LEVEL_I
                       if qkey == "speed_up" and tsr is not None else "")
             st.markdown(f"""<div class="nf-card"><h3>{icon("pin", T_TEAL)} {town}, {NET_LABEL[net].lower()}: {qi["short"].lower()}</h3>
 <span class="nf-muted">{r["district"]} district, ~2.4 km area {where}</span>
-<div style="display:flex;gap:24px;margin:8px 0 6px 0">{stats}</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;column-gap:24px;margin:8px 0 6px 0">{stats}</div>
 {extra}{ans[qkey]}{second}</div>
 <div class="nf-card" style="opacity:.85"><span class="nf-muted">Other answers for {town}</span>{others}</div>""", unsafe_allow_html=True)
 
@@ -654,7 +656,7 @@ with tab_list:
                 f'Ranking quality on town centres: ROC-AUC <b>{cm["auc"]:.2f}</b>. Use the list as an order of priority, '
                 f'not a guarantee.</p></div>', unsafe_allow_html=True)
     f1, f2 = st.columns(2)
-    pnet = f1.segmented_control("Network ", ["all", "mobile", "fixed"], format_func=NET_LABEL.get, default="all") or "all"
+    pnet = f1.segmented_control("Network ", ["all", "mobile", "fixed"], format_func=NET_LABEL.get, default="all", required=True) or "all"
     prov = f2.selectbox("Province", ["All provinces"] + sorted(towns["province"].unique()))
     d = towns if pnet == "all" else towns[towns["net_type"] == pnet]
     d = (d if prov == "All provinces" else d[d["province"] == prov]).sort_values("p_slowest20", ascending=False)
@@ -747,7 +749,7 @@ with tab_try:
                 f'chosen town\'s centre; the trained models predict {meta["target"]} as you type.</p>', unsafe_allow_html=True)
     feat = load_features(data_version())
     c1, c2 = st.columns([1, 2])
-    tnet = c1.segmented_control("Network", ["mobile", "fixed"], format_func=NET_LABEL.get, default="mobile", key="try_net") or "mobile"
+    tnet = c1.segmented_control("Network", ["mobile", "fixed"], format_func=NET_LABEL.get, default="mobile", key="try_net", required=True) or "mobile"
     fnet = feat[feat["net_type"] == tnet]
     tnt = towns[towns["net_type"] == tnet]
     town_list = sorted(tnt["town"])
@@ -824,7 +826,7 @@ guarantee. <b>Speeds:</b> the "likely A to B" range held the real speed for {SP[
 "about" figure was typically off by {SP["model"]["median_ape"]:.0%}. <b>ARIMA:</b> its range held only
 {arima_conf()[1]:.0%} of the time. High = 80%+, Medium = 65 to 80%, Low = under 65% (for misses: High = under a third of the usual rate).</p></div>''',
                 unsafe_allow_html=True)
-    hq = st.segmented_control("Question", list(Q), format_func=lambda k: QUESTION_UI[k]["short"], default="speed_up", key="how_q") or "speed_up"
+    hq = st.segmented_control("Question", list(Q), format_func=lambda k: QUESTION_UI[k]["short"], default="speed_up", key="how_q", required=True) or "speed_up"
     q = Q[hq]
     order = ["Always the common answer", "Simple rule", "Logistic Regression (baseline)", "Decision Tree (baseline)",
              "Random Forest", "LightGBM", "CatBoost", "Soft voting ensemble", "Stacking ensemble"]
