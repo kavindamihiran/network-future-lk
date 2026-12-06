@@ -246,9 +246,10 @@ def conf_short(key: str, band: str, p: float) -> str:
     return f"{lv} confidence ({val:.0%} {short})" if np.isfinite(val) else f"{lv} confidence"
 
 
-def conf_text(key: str, band: str, p: float) -> str:
-    lv, _, _, long = confidence(key, band, p)
-    return f"{lv}: {long}"
+def conf_short(key: str, band: str, p: float) -> str:
+    """Short confidence label for tables, the same words as the pills."""
+    lv, val, short, _ = confidence(key, band, p)
+    return f"{lv}: {val:.0%} {short}" if np.isfinite(val) else lv
 
 
 def pill(band: str, key: str, p: float) -> str:
@@ -398,7 +399,7 @@ This app forecasts <b>{meta["target"]}</b> for <b>{n_towns} towns</b> across Sri
                              marker_color=GREY, text=[o[1] for o in out], textposition="inside"))
         df_.update_layout(barmode="stack", title=f"How many towns will get faster download?", height=250,
                           margin=dict(l=0, r=0, t=40, b=0), xaxis=dict(title="towns", gridcolor=GRID),
-                          legend=dict(orientation="h", y=-0.35))
+                          legend=dict(orientation="h", y=-0.5))
         st.plotly_chart(df_, width="stretch", config=dict(displayModeBar=False), key="home_outlook")
     with v2.container(border=True):
         now_ = [towns.loc[towns["net_type"] == n, "down_mbps"].median() for n in nets]
@@ -559,17 +560,19 @@ testing: <b style="color:{LEVEL_INK["High"]}">high</b>, <b style="color:{LEVEL_I
             hn = hist[hist["net_type"] == r["net_type"]]
 
             def stat(label, big, sub="", colour=INK):
-                return (f'<div><span class="nf-muted">{label}</span><div class="nf-big" style="color:{colour}">{big}</div>'
+                return (f'<div style="flex:1 1 0;min-width:0"><span class="nf-muted">{label}</span>'
+                        f'<div class="nf-big" style="color:{colour}">{big}</div>'
                         f'<span class="nf-muted">{sub}</span></div>')
 
+            note = f'<p class="nf-muted" style="margin:0 0 6px 0;font-size:.85em">{AREA_AVG_NOTE}</p>'
             # the card follows the "Show" choice: its headline numbers, main answer and chart are about that question
             if qkey == "upload_up":
                 p_ = r["p_upload_up"]
                 stats = (stat(f"Area average upload now ({meta['latest']})", f"{r['up_mbps']:.0f} Mbps",
-                              f"{AREA_AVG_NOTE} Download {r['down_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
-                         + stat(f"Upload in {meta['target']}", f"{pct(p_)} chance it goes up",
-                                "There is a chance for upload, not a speed forecast in Mbps", T_GOOD if p_ >= .5 else T_BAD))
-                extra = ""
+                              f"Download {r['down_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
+                         + stat(f"Upload in {meta['target']}", f"{pct(p_)} chance",
+                                "that upload goes up (a chance, not a speed in Mbps)", T_GOOD if p_ >= .5 else T_BAD))
+                extra = note
             elif qkey == "slowest20":
                 cut_now = hn[(hn["t"] == T_LAST) & (hn["tests"] >= meta["min_tests"])]["down_mbps"].quantile(.2)
                 p_ = r["p_slowest20"]
@@ -582,10 +585,10 @@ testing: <b style="color:{LEVEL_INK["High"]}">high</b>, <b style="color:{LEVEL_I
                          + speed_conf_html())
             else:
                 stats = (stat(f"Area average download now ({meta['latest']})", f"{r['down_mbps']:.0f} Mbps",
-                              f"{AREA_AVG_NOTE} Upload {r['up_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
+                              f"Upload {r['up_mbps']:.0f} Mbps, latency {r['lat_ms']:.0f} ms")
                          + stat(f"Download in {meta['target']} (forecast)", f"about {r['speed_q50']:.0f} Mbps",
                                 f"likely between {r['speed_q10']:.0f} and {r['speed_q90']:.0f} Mbps", T_TEAL))
-                extra = (speed_conf_html() + f'<p class="nf-muted" style="margin:2px 0 6px 0">That download speed is good for: '
+                extra = (note + speed_conf_html() + f'<p class="nf-muted" style="margin:2px 0 6px 0">That download speed is good for: '
                          f'{use_for(r["speed_q50"])}</p>')
             ans = {k: answer_html(k, r[f"p_{k}"], r[f"conf_{k}"], r["speed_q50"], r["down_mbps"], r["up_mbps"]) for k in QUESTION_UI}
             others = "".join(ans[k] for k in QUESTION_UI if k != qkey)
@@ -660,9 +663,13 @@ with tab_list:
         f"Download now, {meta['latest']} (Mbps)": d["down_mbps"].round(1),
         f"Download in {meta['target']}, about (Mbps)": d["speed_q50"].round(1),
         "Chance of slowest 20%": (d["p_slowest20"] * 100).round(1),
-        "Confidence (from testing)": [conf_text("slowest20", b, v) for b, v in zip(d["conf_slowest20"], d["p_slowest20"])]})
+        "Confidence (from testing)": [conf_short("slowest20", b, v) for b, v in zip(d["conf_slowest20"], d["p_slowest20"])]})
+    mbps = st.column_config.NumberColumn(format="%.1f")
     st.dataframe(show, hide_index=True, width="stretch", height=480,
-                 column_config={"Chance of slowest 20%": st.column_config.ProgressColumn(format="%.1f%%", min_value=0, max_value=100)})
+                 column_config={"Chance of slowest 20%": st.column_config.ProgressColumn(format="%.1f%%", min_value=0, max_value=100),
+                                f"Download now, {meta['latest']} (Mbps)": mbps, f"Download in {meta['target']}, about (Mbps)": mbps,
+                                "Confidence (from testing)": st.column_config.TextColumn(
+                                    help="How answers like this did in testing. Hover a town's answer on the Map for the full wording.")})
 
 # ------------------------------------------------------------------ tab 5: insights
 with tab_ins:
@@ -821,7 +828,7 @@ guarantee. <b>Speeds:</b> the "likely A to B" range held the real speed for {SP[
     q = Q[hq]
     order = ["Always the common answer", "Simple rule", "Logistic Regression (baseline)", "Decision Tree (baseline)",
              "Random Forest", "LightGBM", "CatBoost", "Soft voting ensemble", "Stacking ensemble"]
-    rows = [{"Model": nm + ("  (chosen)" if nm == q["model"] else ""), "Accuracy": q["test"].get(nm, {}).get("accuracy"),
+    rows = [{"Model": nm + (" (chosen)" if nm == q["model"] else ""), "Accuracy": q["test"].get(nm, {}).get("accuracy"),
              "Balanced accuracy": q["test"].get(nm, {}).get("balanced_accuracy"), "ROC-AUC": q["test"].get(nm, {}).get("auc")}
             for nm in order]
     a1, a2 = st.columns([1, 1])
@@ -872,11 +879,11 @@ guarantee. <b>Speeds:</b> the "likely A to B" range held the real speed for {SP[
             st.markdown(text)
 
     sp = meta["speed"]
-    comp = pd.DataFrame(sp["comparison"])[["method", "mae_mbps", "within_25pct"]].rename(
+    comp = pd.DataFrame(sp["comparison"])[["method", "mae_mbps", "within_25pct"]].assign(within_25pct=lambda c: c["within_25pct"] * 100).rename(
         columns={"method": "Speed forecast method", "mae_mbps": "Mean error (Mbps)", "within_25pct": "Within 25%"})
     st.markdown("**Speed figure: one global model vs classical time-series methods per area**")
     st.dataframe(comp, hide_index=True, width="stretch", column_config={
-        "Mean error (Mbps)": st.column_config.NumberColumn(format="%.1f"), "Within 25%": st.column_config.NumberColumn(format="%.2f")})
+        "Mean error (Mbps)": st.column_config.NumberColumn(format="%.1f"), "Within 25%": st.column_config.NumberColumn(format="%.0f%%")})
     st.caption(f"Each area has only ~30 noisy quarters, so one model learned across all areas beats a model per area. "
                f"The \"likely A to B\" range covered the real speed for {sp['range_coverage']:.0%} of test areas.")
     explain('The "about N Mbps next year" figure could also be guessed simply, for example "next year = today" or "the '
