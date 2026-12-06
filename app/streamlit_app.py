@@ -531,8 +531,12 @@ with tab_map:
                                f'{chance_html(qkey, getattr(r, "conf_" + qkey), getattr(r, "p_" + qkey))}</div>'
                                for r in d.itertuples())
             if qkey == "upload_up":
+                share_up = yes.mean()
                 stats = (f'<div><span class="nf-muted">Typical town\'s upload now ({meta["latest"]})</span>'
-                         f'<div class="nf-big">{tw["up_mbps"].median():.0f} Mbps</div></div>')
+                         f'<div class="nf-big">{tw["up_mbps"].median():.0f} Mbps</div></div>'
+                         f'<div><span class="nf-muted">Upload in {meta["target"]} (forecast)</span>'
+                         f'<div class="nf-big" style="color:{T_GOOD if share_up >= .5 else T_BAD}">'
+                         f'{share_up:.0%} of towns faster</div></div>')
             else:
                 stats = (f'<div><span class="nf-muted">Typical town\'s download now ({meta["latest"]})</span>'
                          f'<div class="nf-big">{tw["down_mbps"].median():.0f} Mbps</div></div>'
