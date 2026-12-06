@@ -8,7 +8,7 @@ deep learning are used.
 - **Releases:** https://github.com/kavindamihiran/network-future-lk/releases
 - **Dataset (Kaggle):** https://www.kaggle.com/datasets/kavindamihiran/network-future-lk
 - **Data card:** [data_card.md](data_card.md)
-- **Report:** [report/REPORT.md](report/REPORT.md)
+- **Report:** [report/Network_Future_LK_Report.pdf](report/Network_Future_LK_Report.pdf) (source: [report/REPORT.md](report/REPORT.md))
 - **Slides:** [report/Network_Future_LK_Slides.pdf](report/Network_Future_LK_Slides.pdf)
 - **All 55 features explained:** [docs/features_explained.md](docs/features_explained.md)
 
